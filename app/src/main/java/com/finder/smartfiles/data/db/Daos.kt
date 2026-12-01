@@ -104,7 +104,7 @@ interface SearchDao {
     suspend fun ftsSearch(match: String, limit: Int, offset: Int): List<FtsHit> {
         val sql = """
             SELECT fileId AS fileId,
-                   -bm25(search_fts, 10.0, 4.0, 1.0) AS rank,
+                   -bm25(search_fts, 1.0, 10.0, 4.0, 1.0) AS rank,
                    snippet(search_fts, 3, '[', ']', '…', 14) AS snippet
             FROM search_fts
             WHERE search_fts MATCH ?
