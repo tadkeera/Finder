@@ -17,6 +17,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // tesseract4android (Arabic/English OCR)
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

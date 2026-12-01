@@ -13,12 +13,13 @@
    policy, not a bug). The UI explains this.
 5. **RAR/7z archives** — only the outer file is indexed (ZIP entry names are
    indexed; full archive browsing is roadmap).
-6. **Similar-image detection** loads images sampled-down for dHash; exotic
+6. **OCR** uses Tesseract 5 (Arabic + English) — handwriting and complex layouts have lower accuracy than cloud OCR; other scripts (Chinese etc.) are not bundled.
+7. **Similar-image detection** loads images sampled-down for dHash; exotic
    formats (HEIC on old devices) may fail decoding and are skipped.
-7. **Release APK is debug-signed** in this repository so `assembleRelease`
+8. **Release APK is debug-signed** in this repository so `assembleRelease`
    produces an installable artifact. For Play Store upload you must configure
    your own keystore (`keystore.properties` — see README).
-8. **Instrumentation/UI tests** are not yet implemented (unit tests cover the
+9. **Instrumentation/UI tests** are not yet implemented (unit tests cover the
    engine math). The QA checklist in `TESTING.md` is the current manual gate.
-9. **APK build** requires Android Studio (or a local Android SDK + JDK 17);
+10. **APK build** requires Android Studio (or a local Android SDK + JDK 17);
    this repository ships full source, not a prebuilt binary.

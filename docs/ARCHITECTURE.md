@@ -26,12 +26,12 @@ di/        AppContainer — manual dependency injection
 2. **Metadata upsert** — `files` table keyed by unique path; incremental skip when
    `(size, dateModified, name)` unchanged. Parent directory rows are auto-created.
 3. **Content extraction** (bounded: ≤ 30 MB input, ≤ 200 K chars stored):
-   - PDF → PDFBox text; scanned PDFs → page render + ML Kit OCR (3 pages)
+   - PDF → PDFBox text; scanned PDFs → page render + Tesseract OCR (3 pages)
    - DOCX/XLSX/PPTX → streaming OOXML parser (ZipFile + XmlPullParser, no POI needed)
    - DOC/XLS/PPT (OLE2) → Apache POI, failure degrades to name-only
    - TXT/MD/CSV/JSON/XML/RTF… → charset-sniffing reader
    - ZIP → entry names indexed, never extracted to disk
-   - Images → ML Kit OCR (Arabic + Latin models), on-device only
+   - Images → Tesseract 5 OCR (Arabic + English models bundled in APK), on-device only
 4. **Index writes** — one transaction: FTS5 row (`name`, `path`, `content`) +
    `documents` row; then TF-IDF postings rebuilt (`content_terms`).
 5. **Hashing** — streaming SHA-256 for files ≤ 30 MB (exact duplicate detection).

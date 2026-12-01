@@ -87,16 +87,14 @@ dependencies {
     // Background indexing
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services) // Task.await() for ML Kit
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.datastore.preferences)
 
     // Document content extraction
-    implementation(libs.pdfbox.android)     // PDF text extraction
-    implementation(libs.mlkit.text.latin)   // OCR (Latin script)
-    implementation(libs.mlkit.text.arabic)  // OCR (Arabic script)
-    implementation(libs.poi)                // Legacy .doc / .xls (OLE2)
-    implementation(libs.poi.scratchpad)     // Legacy .ppt (OLE2)
+    implementation(libs.pdfbox.android)        // PDF text extraction
+    implementation(libs.tesseract4android)     // On-device OCR (Arabic + English)
+    implementation(libs.poi)                   // Legacy .doc / .xls (OLE2)
+    implementation(libs.poi.scratchpad)        // Legacy .ppt (OLE2)
 
     // Unit tests (pure JVM — engine logic)
     testImplementation(libs.junit)

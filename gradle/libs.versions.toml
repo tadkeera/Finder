@@ -14,8 +14,7 @@ coroutines = "1.9.0"
 documentfile = "1.0.1"
 datastore = "1.1.1"
 pdfbox = "2.0.27.0"
-mlkitTextLatin = "16.0.1"
-mlkitTextArabic = "16.0.0"
+tesseract = "4.8.0"
 poi = "5.2.5"
 junit = "4.13.2"
 androidxTestJunit = "1.2.1"
@@ -45,8 +44,7 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
-mlkit-text-latin = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextLatin" }
-mlkit-text-arabic = { group = "com.google.mlkit", name = "text-recognition-arabic", version.ref = "mlkitTextArabic" }
+tesseract4android = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract" }
 poi = { group = "org.apache.poi", name = "poi", version.ref = "poi" }
 poi-scratchpad = { group = "org.apache.poi", name = "poi-scratchpad", version.ref = "poi" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

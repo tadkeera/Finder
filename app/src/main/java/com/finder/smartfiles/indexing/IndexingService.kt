@@ -117,7 +117,7 @@ class IndexingService(
                     uri = sf.uri.toString(), name = sf.name, nameNormalized = nameNorm,
                     extension = ext, mimeType = sf.mimeType, size = sf.size,
                     dateAdded = sf.dateAdded, dateModified = sf.dateModified,
-                    parentPath = parentPath, category = category, isDirectory = sf.isDirectory,
+                    parentPath = parentPath, category = category.name, isDirectory = sf.isDirectory,
                     mediaStoreId = sf.mediaStoreId, lastSeenAt = seenAt
                 )
             )
@@ -127,7 +127,7 @@ class IndexingService(
                     path = sf.path, uri = sf.uri.toString(), name = sf.name,
                     nameNormalized = nameNorm, extension = ext, mimeType = sf.mimeType,
                     size = sf.size, dateAdded = sf.dateAdded, dateModified = sf.dateModified,
-                    parentPath = parentPath, category = category, isDirectory = sf.isDirectory,
+                    parentPath = parentPath, category = category.name, isDirectory = sf.isDirectory,
                     contentIndexed = false, contentHash = null,
                     mediaStoreId = sf.mediaStoreId, lastSeenAt = seenAt
                 )
@@ -154,7 +154,7 @@ class IndexingService(
                 searchDao.ftsDelete(id)
                 searchDao.ftsInsert(id, sf.name, sf.path, text)
                 if (text.isNotBlank()) {
-                    searchDao.insertDocument(DocumentEntity(id, text, result.truncated, seenAt))
+                    searchDao.insertDocument(DocumentEntity(id, text, result?.truncated == true, seenAt))
                 }
             }
             if (text.isNotBlank()) tfIdf.rebuildTerms(id, "$nameNorm $text")

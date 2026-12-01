@@ -103,7 +103,7 @@ class FileScanner(private val context: Context) {
                         size = 0,
                         dateAdded = child.lastModified(),
                         dateModified = child.lastModified(),
-                        mimeType = DocumentFile.MIME_TYPE_DIR,
+                        mimeType = android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
                         isDirectory = true
                     )
                     if (batch.size >= BATCH) { onBatch(batch.toList()); batch.clear() }
@@ -144,7 +144,7 @@ class FileScanner(private val context: Context) {
                 batch += ScannedFile(
                     path = safPath(child), uri = child.uri, name = name, size = 0,
                     dateAdded = child.lastModified(), dateModified = child.lastModified(),
-                    mimeType = DocumentFile.MIME_TYPE_DIR, isDirectory = true
+                    mimeType = android.provider.DocumentsContract.Document.MIME_TYPE_DIR, isDirectory = true
                 )
                 if (batch.size >= BATCH) { onBatch(batch.toList()); batch.clear() }
                 walkSaf(child, batch, onBatch)

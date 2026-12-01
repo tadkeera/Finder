@@ -14,7 +14,7 @@
 |---|---|
 | `FileScanner` | مسح الملفات عبر MediaStore + File API + SAF، مسح تدريجي (Incremental) قابل للاستئناف |
 | `IndexingWorker` | فهرسة في الخلفية عبر WorkManager مع تتبع التقدم والإلغاء |
-| `ExtractorRegistry` | استخراج النصوص: PDF (PDFBox) / DOCX / XLSX / PPTX (محلّي OOXML) / TXT / RTF / ZIP / OCR (ML Kit عربي + لاتيني) / DOC-XLS-PPT قديمة (Apache POI) |
+| `ExtractorRegistry` | استخراج النصوص: PDF (PDFBox) / DOCX / XLSX / PPTX (محلّي OOXML) / TXT / RTF / ZIP / OCR (Tesseract عربي + إنجليزي مدمج داخل التطبيق) / DOC-XLS-PPT قديمة (Apache POI) |
 | `FinderDatabase` | Room + **SQLite FTS5** للفهرسة النصية الكاملة مع `bm25()` و`snippet()` |
 | `SearchEngine` | بحث متعدد الطبقات: اسم الملف (مطابقة/جزئية/ضبابية مع تحمل الأخطاء المطبعية) + بحث كامل النص + بحث دلالي محلي (TF-IDF + Cosine) |
 | `TfIdfIndex` | فهرس متجهي محلي للبحث الدلالي بدون إنترنت، مع تطبيع عربي (الهمزات، التشكيل، المدود) |

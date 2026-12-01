@@ -1,20 +1,18 @@
 package com.finder.smartfiles.indexing.extraction
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Xml
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.arabic.ArabicTextRecognizerOptions
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.googlecode.tesseract.android.TessBaseAPI
 import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.util.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import java.io.File
 import java.util.zip.ZipFile
 
 /**
@@ -126,47 +124,51 @@ class LegacyOfficeExtractor : ContentExtractor {
     override suspend fun extract(input: ExtractionInput): ExtractionResult =
         withContext(Dispatchers.IO) {
             val tmp = input.asTempFile()
-            runCatching {
+            val text: String = runCatching {
                 when (input.extension.lowercase()) {
                     "doc" -> {
-                        org.apache.poi.poifs.filesystem.POIFSFileSystem(tmp.inputStream()).use { fs ->
-                            org.apache.poi.hwpf.HWPFDocument(fs).use { doc ->
-                                org.apache.poi.hwpf.extractor.WordExtractor(doc).use { it.text }
-                            }
-                        }
+                        val extractor = org.apache.poi.hwpf.extractor.WordExtractor(tmp.inputStream())
+                        extractor.text
                     }
                     "xls" -> {
-                        org.apache.poi.hssf.usermodel.HSSFWorkbook(tmp.inputStream()).use { wb ->
-                            val sb = StringBuilder()
-                            val fmt = org.apache.poi.ss.usermodel.DataFormatter()
-                            for (i in 0 until wb.numberOfSheets) {
-                                val sheet = wb.getSheetAt(i)
-                                sb.append(sheet.sheetName).append('\n')
-                                for (row in sheet) for (cell in row) sb.append(fmt.formatCellValue(cell)).append(' ')
+                        val wb = org.apache.poi.hssf.usermodel.HSSFWorkbook(tmp.inputStream())
+                        val sb = StringBuilder()
+                        val fmt = org.apache.poi.ss.usermodel.DataFormatter()
+                        for (i in 0 until wb.numberOfSheets) {
+                            val sheet = wb.getSheetAt(i)
+                            sb.append(sheet.sheetName).append('\n')
+                            for (row in sheet) {
+                                for (cell in row) {
+                                    sb.append(fmt.formatCellValue(cell)).append(' ')
+                                }
                             }
-                            sb.toString()
                         }
+                        sb.toString()
                     }
                     "ppt" -> {
-                        org.apache.poi.hslf.usermodel.SlideShow(
-                            org.apache.poi.hslf.usermodel.HSLFSlideShow(tmp.inputStream())
-                        ).use { show ->
-                            show.slides.joinToString("\n") { slide ->
-                                slide.textRuns.joinToString(" ") { it.text }
+                        val show = org.apache.poi.hslf.usermodel.HSLFSlideShow(tmp.inputStream())
+                        val sb = StringBuilder()
+                        for (slide in show.slides) {
+                            for (group in slide.textParagraphs) {
+                                sb.append(org.apache.poi.hslf.usermodel.HSLFTextParagraph.getText(group))
                             }
+                            sb.append('\n')
                         }
+                        sb.toString()
                     }
                     else -> ""
-                }.clipTo(ExtractionLimits.MAX_CONTENT_CHARS)
-            }.getOrDefault(ExtractionResult.EMPTY)
+                }
+            }.getOrDefault("")
+            text.clipTo(ExtractionLimits.MAX_CONTENT_CHARS)
         }
 }
 
 /**
- * ML Kit OCR — recognizes text inside images (Arabic + Latin models).
- * Results are only ever stored in the local index; never uploaded.
+ * On-device OCR via Tesseract 5 (tesseract4android) with Arabic + English models.
+ * Traineddata ships inside the APK (assets/tessdata) and is copied to app-private
+ * storage on first use. Results are only ever stored in the local index.
  */
-class OcrExtractor(private val appContext: android.content.Context) : ContentExtractor {
+class OcrExtractor(private val appContext: Context) : ContentExtractor {
     override val id = "ocr"
 
     override fun canHandle(input: ExtractionInput): Boolean =
@@ -176,18 +178,11 @@ class OcrExtractor(private val appContext: android.content.Context) : ContentExt
     override suspend fun extract(input: ExtractionInput): ExtractionResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                val image = InputImage.fromFilePath(appContext, input.uri)
-                val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                val arabic = TextRecognition.getClient(ArabicTextRecognizerOptions.Builder().build())
+                val bitmap = decodeSampled(input) ?: return@runCatching ExtractionResult.EMPTY
                 try {
-                    val latinText = runCatching { latin.process(image).await().text }.getOrDefault("")
-                    val arabicText = runCatching { arabic.process(image).await().text }.getOrDefault("")
-                    val merged = (listOf(latinText, arabicText).distinct()
-                        .filter { it.isNotBlank() }.joinToString("\n"))
-                    merged.clipTo(20_000)
+                    ocrBitmap(bitmap).clipTo(20_000)
                 } finally {
-                    latin.close()
-                    arabic.close()
+                    bitmap.recycle()
                 }
             }.getOrDefault(ExtractionResult.EMPTY)
         }
@@ -212,20 +207,7 @@ class OcrExtractor(private val appContext: android.content.Context) : ContentExt
                                     Bitmap.Config.ARGB_8888
                                 )
                                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                val text = runCatching {
-                                    val img = InputImage.fromBitmap(bmp, 0)
-                                    val arabic = TextRecognition.getClient(ArabicTextRecognizerOptions.Builder().build())
-                                    val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                                    try {
-                                        listOf(
-                                            runCatching { latin.process(img).await().text }.getOrDefault(""),
-                                            runCatching { arabic.process(img).await().text }.getOrDefault("")
-                                        ).distinct().joinToString("\n")
-                                    } finally {
-                                        latin.close(); arabic.close()
-                                    }
-                                }.getOrDefault("")
-                                sb.append(text).append('\n')
+                                sb.append(ocrBitmap(bmp)).append('\n')
                                 bmp.recycle()
                             }
                         }
@@ -234,18 +216,66 @@ class OcrExtractor(private val appContext: android.content.Context) : ContentExt
                 }
             }.getOrDefault("")
         }
+
+    private fun ocrBitmap(bitmap: Bitmap): String {
+        val api = TessBaseAPI()
+        return try {
+            if (!api.init(ensureTessData(), LANGS)) return ""
+            api.setImage(bitmap)
+            api.getUTF8Text() ?: ""
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            runCatching { api.recycle() }
+        }
+    }
+
+    /** Copy bundled traineddata (Arabic + English) to app storage once. */
+    private fun ensureTessData(): String {
+        val root = File(appContext.filesDir, "tesseract")
+        val tessdata = File(root, "tessdata")
+        val needCopy = LANG_LIST.any { !File(tessdata, "$it.traineddata").exists() }
+        if (needCopy) {
+            tessdata.mkdirs()
+            for (lang in LANG_LIST) {
+                val target = File(tessdata, "$lang.traineddata")
+                if (!target.exists()) {
+                    appContext.assets.open("tessdata/$lang.traineddata").use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+        return root.absolutePath
+    }
+
+    private fun decodeSampled(input: ExtractionInput): Bitmap? {
+        // Bound decoding memory: sample down very large images.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        input.openStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 1600 && bounds.outHeight / (sample * 2) >= 1600) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return input.openStream().use { BitmapFactory.decodeStream(it, null, opts) }
+    }
+
+    companion object {
+        private const val LANGS = "ara+eng"
+        private val LANG_LIST = listOf("ara", "eng")
+    }
 }
 
 /** Picks the right extractor chain for a file. Handles failures gracefully. */
-class ExtractorRegistry(context: android.content.Context) {
-    private val ocr = OcrExtractor(context.applicationContext)
+class ExtractorRegistry(context: Context) {
+    private val appContext = context.applicationContext
+    private val ocr = OcrExtractor(appContext)
     private val extractors: List<ContentExtractor> = listOf(
         TextExtractor(),
         OoxmlExtractor(),
         PdfExtractor(ocr),
         LegacyOfficeExtractor(),
         ZipIndexExtractor(),
-        ocr // images — after documents so images never shadow other types
+        ocr // images — last so images never shadow document types
     )
 
     /** Documents/OCR extraction; images return empty unless [includeOcr] is set. */
@@ -260,14 +290,12 @@ class ExtractorRegistry(context: android.content.Context) {
         return ExtractionResult.EMPTY
     }
 
-    fun isDeepParseable(extension: String, mimeType: String): Boolean =
-        extractors.any { it.canHandle(fakeInput(extension, mimeType)) }
-
-    private fun fakeInput(ext: String, mime: String) = ExtractionInput(
-        context = appContext, resolver = appContext.contentResolver,
-        uri = Uri.EMPTY, file = null, name = "x.$ext", mimeType = mime,
-        extension = ext, size = 1
-    )
-
-    private val appContext = context.applicationContext
+    fun isDeepParseable(extension: String, mimeType: String): Boolean {
+        val probe = ExtractionInput(
+            context = appContext, resolver = appContext.contentResolver,
+            uri = android.net.Uri.EMPTY, file = null, name = "x.$extension",
+            mimeType = mimeType, extension = extension, size = 1
+        )
+        return extractors.any { it.canHandle(probe) }
+    }
 }

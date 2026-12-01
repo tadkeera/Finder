@@ -7,7 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.data.db.CategoryCount
-import com.finder.smartfiles.indexing.IndexProgress
+import com.finder.smartfiles.data.model.IndexProgress
 import com.finder.smartfiles.indexing.IndexingProgressTracker
 import com.finder.smartfiles.indexing.IndexingService
 import com.finder.smartfiles.indexing.IndexingWorker
