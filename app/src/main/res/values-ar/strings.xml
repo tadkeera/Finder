@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FINDER – Smart File Manager</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_search">البحث</string>
+    <string name="nav_categories">التصنيفات</string>
+    <string name="nav_analyzer">المحلل</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="nav_explorer">المتصفح</string>
+
+    <!-- Actions -->
+    <string name="action_open">فتح</string>
+    <string name="action_open_folder">فتح المجلد</string>
+    <string name="action_refresh">تحديث</string>
+    <string name="action_reindex">إعادة بناء الفهرس</string>
+    <string name="action_quick_scan">مسح سريع</string>
+    <string name="action_search">بحث</string>
+    <string name="action_clear">مسح</string>
+    <string name="action_load_more">تحميل المزيد</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_delete_copies">حذف النسخ المكررة</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_enable">تفعيل</string>
+
+    <!-- Permissions -->
+    <string name="permission_banner_title">الوصول الكامل للتخزين يحسّن النتائج</string>
+    <string name="permission_banner_text">امنح إذن «الوصول لجميع الملفات» ليفهرس FINDER كل مستندات الجهاز. لن يحذف FINDER أي ملفات دون تأكيدك.</string>
+    <string name="permission_banner_action">منح الإذن</string>
+
+    <!-- Categories -->
+    <string name="cat_image">الصور</string>
+    <string name="cat_video">الفيديو</string>
+    <string name="cat_audio">الصوتيات</string>
+    <string name="cat_pdf">PDF</string>
+    <string name="cat_word">Word</string>
+    <string name="cat_excel">Excel</string>
+    <string name="cat_powerpoint">PowerPoint</string>
+    <string name="cat_text">نصوص</string>
+    <string name="cat_archive">أرشيف</string>
+    <string name="cat_apk">APK</string>
+    <string name="cat_medical">طبي</string>
+    <string name="cat_business">أعمال</string>
+    <string name="cat_educational">تعليمي</string>
+    <string name="cat_financial">مالي</string>
+    <string name="cat_personal">شخصي</string>
+    <string name="cat_technical">تقني</string>
+    <string name="cat_other">أخرى</string>
+
+    <!-- Indexing -->
+    <string name="indexing_notification_title">FINDER يفهرس ملفاتك</string>
+    <string name="indexing_notification_text">جارٍ بناء فهرس البحث المحلي في الخلفية</string>
+    <string name="indexing_in_progress">جارٍ الفهرسة…</string>
+
+    <!-- Home -->
+    <string name="home_storage">التخزين</string>
+    <string name="home_used">المستخدم</string>
+    <string name="home_free">المتاح</string>
+    <string name="home_total">الإجمالي</string>
+    <string name="home_files">الملفات</string>
+    <string name="home_folders">المجلدات</string>
+    <string name="home_indexed">المفهرس</string>
+    <string name="home_categories">تصنيفات الملفات</string>
+    <string name="home_index_status">حالة الفهرس</string>
+    <string name="home_last_scan">آخر مسح: %1$s</string>
+    <string name="home_never_scanned">لم يتم أي مسح بعد. ابدأ الآن.</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">ابحث بالاسم أو المحتوى…</string>
+    <string name="search_scope_all">الكل</string>
+    <string name="search_scope_name">الاسم</string>
+    <string name="search_scope_content">المحتوى</string>
+    <string name="search_all_categories">كل التصنيفات</string>
+    <string name="search_hint">اكتب استعلامك — يبحث FINDER في أسماء الملفات ومحتوى المستندات.</string>
+    <string name="search_no_results">لا توجد نتائج.</string>
+    <string name="search_result_stats">%1$d نتيجة في %2$d مللي ثانية</string>
+
+    <!-- Categories screen -->
+    <string name="categories_title">تصفح حسب التصنيف</string>
+
+    <!-- Analyzer -->
+    <string name="analyzer_title">محلل التخزين</string>
+    <string name="analyzer_recoverable">قابل للاسترجاع تقريباً: %1$s</string>
+    <string name="analyzer_recoverable_hint">تقدير مبني على النسخ المكررة والملفات الفارغة فقط. لا يتم حذف أي شيء دون تأكيدك.</string>
+    <string name="analyzer_tab_duplicates">المكرر</string>
+    <string name="analyzer_tab_large">الأكبر</string>
+    <string name="analyzer_tab_empty">الفارغ</string>
+    <string name="analyzer_tab_old">الأقدم</string>
+    <string name="analyzer_no_duplicates">لا توجد ملفات مكررة.</string>
+    <string name="analyzer_dup_group">%1$d ملفات · %2$s إجمالي</string>
+    <string name="analyzer_confirm_delete_title">حذف النسخ المكررة؟</string>
+    <string name="analyzer_confirm_delete_text">سيطلب حذف %1$d نسخة إضافية (%2$s). سيتم الاحتفاظ بأحدث نسخة. سيطلب منك أندرويد التأكيد.</string>
+
+    <!-- Explorer -->
+    <string name="explorer_pick_folder">اختيار مجلد</string>
+    <string name="explorer_empty_hint">اختر مجلداً لتصفح محتوياته.</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">المظهر</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_dark">داكن</string>
+    <string name="settings_ai_privacy">الذكاء الاصطناعي والخصوصية</string>
+    <string name="settings_ocr">التعرّف الضوئي على النصوص (على الجهاز)</string>
+    <string name="settings_ocr_hint">استخراج النصوص من الصور أثناء الفهرسة. يعمل بالكامل بدون إنترنت.</string>
+    <string name="settings_online_ai">تحليل الذكاء الاصطناعي عبر الإنترنت</string>
+    <string name="settings_online_ai_hint">معطّل افتراضياً. تحليل سحابي اختياري للفهم المتقدم.</string>
+    <string name="settings_online_ai_warning">قد يؤدي تفعيل الذكاء الاصطناعي عبر الإنترنت إلى إرسال مقاطع من نصوص المستندات لخدمات خارجية للتحليل. لن يتم رفع ملفاتك الشخصية أبداً. هل تريد المتابعة؟</string>
+    <string name="settings_indexing">الفهرسة</string>
+    <string name="settings_index_idle">الفهرس محدّث.</string>
+    <string name="settings_about">حول التطبيق</string>
+    <string name="settings_privacy_note">تتم كل الفهرسة والبحث محلياً على جهازك. لا يرفع FINDER ملفاتك أبداً.</string>
+</resources>
