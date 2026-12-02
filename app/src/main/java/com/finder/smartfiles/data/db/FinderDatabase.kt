@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.osmerion.android.database.sqlite.OsmerionSQLiteOpenHelperFactory
 
 /**
  * Room database. The FTS5 virtual table is created in [FtsCallback] because Room's
@@ -60,6 +61,9 @@ abstract class FinderDatabase : RoomDatabase() {
 
         private fun build(context: Context): FinderDatabase =
             Room.databaseBuilder(context, FinderDatabase::class.java, "finder.db")
+                // Bundled SQLite (FTS5 always available — framework SQLite lacks it on
+                // some OEM ROMs such as Xiaomi/MIUI, which crashed v1.0.0 at startup).
+                .openHelperFactory(OsmerionSQLiteOpenHelperFactory())
                 .addCallback(FtsCallback())
                 // Wipe-and-rebuild indexing data on schema upgrades is acceptable:
                 // the source of truth is the file system and content can be re-extracted.

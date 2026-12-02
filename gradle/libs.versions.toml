@@ -15,6 +15,7 @@ documentfile = "1.0.1"
 datastore = "1.1.1"
 pdfbox = "2.0.27.0"
 tesseract = "4.8.0"
+sqliteAndroid = "0.4.0"
 poi = "5.2.5"
 junit = "4.13.2"
 androidxTestJunit = "1.2.1"
@@ -45,6 +46,7 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 tesseract4android = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract" }
+osmerion-sqlite-android = { group = "com.osmerion.sqlite.android", name = "sqlite-android", version.ref = "sqliteAndroid" }
 poi = { group = "org.apache.poi", name = "poi", version.ref = "poi" }
 poi-scratchpad = { group = "org.apache.poi", name = "poi-scratchpad", version.ref = "poi" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

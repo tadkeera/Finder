@@ -29,7 +29,7 @@ object TextNormalizer {
             .replace('\u0629', '\u0647') // ة -> ه
             .replace('\u06CC', '\u064A') // ی -> ي
             .replace('\u06A9', '\u0643') // ک -> ك
-        return s.trim()
+        return s.replace(Regex("\\s+"), " ").trim()
     }
 
     /** Split normalized text into searchable tokens (Arabic + Latin + digits). */
