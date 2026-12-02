@@ -32,6 +32,7 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val fullScan = inputData.getBoolean(KEY_FULL_SCAN, true)
+        val deepScan = inputData.getBoolean(KEY_DEEP_SCAN, false)
         return try {
             setForeground(createForegroundInfo())
             val app = applicationContext as FinderApp
@@ -40,7 +41,7 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
                 db = app.container.database,
                 ocrEnabled = { app.container.ocrEnabled() }
             )
-            service.run(fullScan = fullScan)
+            service.run(fullScan = fullScan, deepScan = deepScan)
             Result.success()
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) Result.failure()
@@ -80,14 +81,19 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
 
     companion object {
         const val KEY_FULL_SCAN = "full_scan"
+        const val KEY_DEEP_SCAN = "deep_scan"
         private const val NOTIFICATION_ID = 1001
         private const val UNIQUE_PERIODIC = "finder_periodic_index"
         private const val UNIQUE_ONCE = "finder_index_now"
 
-        /** Trigger an on-demand indexing run. */
-        fun enqueueNow(context: Context, fullScan: Boolean = true) {
+        /**
+         * Trigger an on-demand indexing run.
+         * [fullScan] prunes missing files; [deepScan] enables OCR of images
+         * and scanned PDFs (slower, one-time).
+         */
+        fun enqueueNow(context: Context, fullScan: Boolean = true, deepScan: Boolean = false) {
             val req = OneTimeWorkRequestBuilder<IndexingWorker>()
-                .setInputData(workDataOf(KEY_FULL_SCAN to fullScan))
+                .setInputData(workDataOf(KEY_FULL_SCAN to fullScan, KEY_DEEP_SCAN to deepScan))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_ONCE, androidx.work.ExistingWorkPolicy.REPLACE, req)
         }
@@ -100,7 +106,7 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
                         .setRequiresBatteryNotLow(true)
                         .build()
                 )
-                .setInputData(workDataOf(KEY_FULL_SCAN to false))
+                .setInputData(workDataOf(KEY_FULL_SCAN to false, KEY_DEEP_SCAN to false))
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniquePeriodicWork(UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)

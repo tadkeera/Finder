@@ -137,6 +137,11 @@ fun SettingsScreen() {
                             enabled = progress.isRunning
                         ) { Text(stringResource(R.string.action_cancel)) }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { IndexingWorker.enqueueNow(context, fullScan = true, deepScan = true) },
+                        enabled = !progress.isRunning
+                    ) { Text(stringResource(R.string.action_deep_scan)) }
                 }
             }
         }

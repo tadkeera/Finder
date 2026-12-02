@@ -95,6 +95,8 @@ class FileScanner(private val context: Context) {
             val children = dir.listFiles() ?: continue
             for (child in children) {
                 if (child.name.startsWith(".")) continue
+                // Skip protected / always-inaccessible heavy directories (platform policy).
+                if (child.isDirectory && isSkippedDir(child)) continue
                 if (child.isDirectory) {
                     batch += ScannedFile(
                         path = child.absolutePath,
@@ -171,6 +173,12 @@ class FileScanner(private val context: Context) {
             id.startsWith("raw:") -> id.removePrefix("raw:")
             else -> doc.uri.toString()
         }
+    }
+
+    private fun isSkippedDir(dir: File): Boolean {
+        val parent = dir.parentFile?.name ?: ""
+        return (parent == "Android" && (dir.name == "data" || dir.name == "obb")) ||
+            dir.name == ".thumbnails" || dir.name == ".cache"
     }
 
     private fun guessMime(name: String): String {

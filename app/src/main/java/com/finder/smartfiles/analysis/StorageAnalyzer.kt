@@ -1,7 +1,9 @@
 package com.finder.smartfiles.analysis
 
+import com.finder.smartfiles.core.util.HashUtils
 import com.finder.smartfiles.data.db.FileEntity
 import com.finder.smartfiles.data.db.FinderDatabase
+import java.io.File
 
 /** Group of files sharing one content hash (exact duplicates). */
 data class DuplicateGroup(
@@ -47,6 +49,20 @@ class StorageAnalyzer(private val db: FinderDatabase) {
 
     /** Exact duplicates: same SHA-256, two or more files. */
     suspend fun duplicateGroups(maxGroups: Int = 100): List<DuplicateGroup> {
+        // Hashing runs ON DEMAND (not during indexing) and only for files that
+        // share the same size — the only possible duplicate candidates.
+        val sizes = fileDao.sizesWithDuplicates()
+        for (size in sizes) {
+            val files = fileDao.bySize(size)
+            for (f in files) {
+                if (f.contentHash != null) continue
+                val hash = if (f.size == 0L) EMPTY_SHA256 else runCatching {
+                    val file = File(f.path)
+                    if (file.canRead()) file.inputStream().use { HashUtils.sha256(it) } else null
+                }.getOrNull()
+                if (hash != null) fileDao.setHash(f.id, hash)
+            }
+        }
         val hashes = fileDao.duplicateHashes().take(maxGroups)
         return hashes.map { group ->
             val files = fileDao.byHash(group.contentHash)
@@ -94,5 +110,11 @@ class StorageAnalyzer(private val db: FinderDatabase) {
         }
         val empty = emptyFiles(limit = Int.MAX_VALUE).sumOf { it.size }
         return duplicates + empty
+    }
+
+    companion object {
+        /** SHA-256 of an empty input — all zero-byte files share it. */
+        private const val EMPTY_SHA256 =
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
 }

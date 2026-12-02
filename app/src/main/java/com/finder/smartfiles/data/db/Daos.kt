@@ -31,6 +31,23 @@ interface FileDao {
     @Query("SELECT path, size, dateModified FROM files WHERE isDirectory = 0")
     suspend fun allFileMeta(): List<FileMetaRow>
 
+    /** Lightweight preload for the fast incremental diff. */
+    @Query("SELECT id, path, name, size, dateModified, contentIndexed FROM files")
+    suspend fun allFileMetaLite(): List<FileMetaLite>
+
+    /** Batched "seen" marker for unchanged files (one query per chunk). */
+    @Query("UPDATE files SET lastSeenAt = :now WHERE path IN (:paths)")
+    suspend fun markSeenBatch(paths: List<String>, now: Long)
+
+    @Query("SELECT fileId FROM documents WHERE fileId IN (:ids)")
+    suspend fun documentIdsAmong(ids: List<Long>): List<Long>
+
+    @Query("SELECT size FROM files WHERE isDirectory = 0 GROUP BY size HAVING COUNT(*) > 1")
+    suspend fun sizesWithDuplicates(): List<Long>
+
+    @Query("SELECT * FROM files WHERE size = :size AND isDirectory = 0")
+    suspend fun bySize(size: Long): List<FileEntity>
+
     @Query("SELECT COUNT(*) FROM files WHERE isDirectory = 0")
     suspend fun fileCount(): Int
 
@@ -91,6 +108,14 @@ interface FileDao {
 }
 
 data class FileMetaRow(val path: String, val size: Long, val dateModified: Long)
+data class FileMetaLite(
+    val id: Long,
+    val path: String,
+    val name: String,
+    val size: Long,
+    val dateModified: Long,
+    val contentIndexed: Boolean
+)
 data class HashGroup(val contentHash: String, val c: Int)
 
 @Dao

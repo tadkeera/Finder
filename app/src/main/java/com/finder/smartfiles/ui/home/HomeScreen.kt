@@ -10,11 +10,19 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,8 +66,22 @@ fun HomeScreen(onOpenExplorer: () -> Unit) {
 
         item {
             val activity = context as? MainActivity
-            if (activity != null) {
+            // The banner disappears the moment access is granted (checked on every resume).
+            var hasAccess by remember { mutableStateOf(hasStorageAccess()) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) hasAccess = hasStorageAccess()
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            if (!hasAccess && activity != null) {
                 PermissionBanner(onGrantAllFiles = { activity.requestAllFilesAccess() })
+            }
+            // First-run convenience: once access is available, start indexing automatically.
+            LaunchedEffect(hasAccess) {
+                if (hasAccess) vm.onStorageAccessAvailable()
             }
         }
 
@@ -162,3 +184,11 @@ fun HomeScreen(onOpenExplorer: () -> Unit) {
 }
 
 private typealias MainActivity = com.finder.smartfiles.MainActivity
+
+/** All-files access state (Android 11+); pre-R uses the runtime read permission instead. */
+private fun hasStorageAccess(): Boolean =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        android.os.Environment.isExternalStorageManager()
+    } else {
+        true
+    }

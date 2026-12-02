@@ -22,6 +22,7 @@
     <string name="action_delete">حذف</string>
     <string name="action_delete_copies">حذف النسخ المكررة</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_deep_scan">مسح عميق (OCR)</string>
     <string name="action_back">رجوع</string>
     <string name="action_enable">تفعيل</string>
 

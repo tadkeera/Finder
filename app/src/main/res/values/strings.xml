@@ -22,6 +22,7 @@
     <string name="action_delete">Delete</string>
     <string name="action_delete_copies">Delete duplicate copies</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_deep_scan">Deep scan (OCR)</string>
     <string name="action_back">Back</string>
     <string name="action_enable">Enable</string>
 

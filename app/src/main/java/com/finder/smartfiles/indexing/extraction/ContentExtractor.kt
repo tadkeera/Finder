@@ -14,7 +14,9 @@ data class ExtractionInput(
     val name: String,
     val mimeType: String,
     val extension: String,
-    val size: Long
+    val size: Long,
+    /** OCR is slow — only allowed during deep scans. */
+    val allowOcr: Boolean = true
 ) {
     fun openStream() = if (file != null && file.canRead()) file.inputStream()
     else resolver.openInputStream(uri) ?: error("Cannot open $uri")

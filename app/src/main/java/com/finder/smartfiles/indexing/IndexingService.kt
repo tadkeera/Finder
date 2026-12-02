@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.finder.smartfiles.core.util.FileClassifier
-import com.finder.smartfiles.core.util.HashUtils
 import com.finder.smartfiles.core.util.TextNormalizer
 import com.finder.smartfiles.data.db.DocumentEntity
 import com.finder.smartfiles.data.db.FileEntity
+import com.finder.smartfiles.data.db.FileMetaLite
 import com.finder.smartfiles.data.db.FinderDatabase
 import com.finder.smartfiles.data.db.IndexStateEntity
 import com.finder.smartfiles.data.model.IndexProgress
@@ -17,8 +17,12 @@ import com.finder.smartfiles.indexing.extraction.ExtractorRegistry
 import com.finder.smartfiles.search.TfIdfIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -37,16 +41,24 @@ object IndexingProgressTracker {
 }
 
 /**
- * The indexing pipeline — heart of FINDER.
+ * FAST indexing pipeline — heart of FINDER.
  *
- * Per file: upsert metadata → ensure parent dirs → extract content (bounded)
- * → write FTS5 row → rebuild TF-IDF postings → optional SHA-256 → mark seen.
+ * Speed design:
+ *  1. One metadata preload query → in-memory diff. Unchanged files
+ *     (same path+size+dateModified+name) cost ZERO per-file queries.
+ *  2. Batched writes: one Room transaction per scan batch (500 files).
+ *  3. Content extraction runs AFTER the metadata pass, in parallel
+ *     (3 workers) — the file index is usable for name search almost
+ *     immediately while text is indexed progressively.
+ *  4. OCR (slow) only during [deepScan]; quick scans index documents'
+ *     text but images are name-only until a deep scan.
+ *  5. No hashing during indexing — duplicate hashes are computed
+ *     on demand by the analyzer, only for same-size candidate groups.
+ *  6. Parent-directory cache avoids repeated lookups.
  *
- * Properties:
- *  - Incremental: unchanged (path, size, dateModified) files skip re-parsing.
- *  - Resumable: running the pipeline again continues where data was lost.
- *  - Safe: missing files are pruned from the index only — never deleted on disk.
- *  - Cancellable: coroutine cancellation is honored between files.
+ * Safety: files missing after a scan are pruned from the INDEX only,
+ * never touched on disk. Cancellable; resumable (interrupted runs
+ * continue on the next scan via contentIndexed flags).
  */
 class IndexingService(
     private val context: Context,
@@ -60,28 +72,155 @@ class IndexingService(
     private val extractors = ExtractorRegistry(context)
     private val tfIdf = TfIdfIndex(searchDao)
 
-    suspend fun run(fullScan: Boolean = true) = withContext(Dispatchers.IO) {
+    suspend fun run(fullScan: Boolean = true, deepScan: Boolean = false) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         IndexingProgressTracker.update {
-            it.copy(isRunning = true, phase = "scanning", filesScanned = 0, filesIndexed = 0, errorCount = 0)
+            it.copy(isRunning = true, phase = "scanning", filesScanned = 0, filesIndexed = 0, documentsParsed = 0, errorCount = 0)
         }
         try {
-            val handle: suspend (List<ScannedFile>) -> Unit = { batch ->
-                for (sf in batch) indexOne(sf, now)
-                IndexingProgressTracker.update { p -> p.copy(filesScanned = p.filesScanned + batch.size) }
+            // ---- 1. Preload diff base: ONE query for the whole library ----
+            val known = HashMap<String, FileMetaLite>(8192)
+            for (row in fileDao.allFileMetaLite()) known[row.path] = row
+
+            val pendingNew = ArrayList<FileEntity>()
+            val pendingUpdate = ArrayList<FileEntity>()
+            val unchanged = ArrayList<String>()
+            val contentJobs = ArrayList<ScannedFile>()
+            val seenParents = HashSet<String>()
+            val existingImageJobs = ArrayList<Pair<Long, ScannedFile>>()
+
+            suspend fun flushBatch() {
+                if (pendingNew.isEmpty() && pendingUpdate.isEmpty() && unchanged.isEmpty()) return
+                db.withTransaction {
+                    for (entity in pendingNew) {
+                        val id = fileDao.upsert(entity)
+                        if (entity.isDirectory) {
+                            known[entity.path] = FileMetaLite(id, entity.path, entity.name, entity.size, entity.dateModified, true)
+                        } else {
+                            known[entity.path] = FileMetaLite(id, entity.path, entity.name, entity.size, entity.dateModified, entity.contentIndexed)
+                        }
+                    }
+                    for (entity in pendingUpdate) fileDao.upsert(entity) // id preserved via PK
+                    unchanged.chunked(400).forEach { fileDao.markSeenBatch(it, now) }
+                }
+                pendingNew.clear(); pendingUpdate.clear(); unchanged.clear()
             }
 
-            // Source 1: MediaStore (fast, scoped-storage friendly)
-            scanner.scanMediaStore(handle)
-            // Source 2: full file tree when MANAGE_EXTERNAL_STORAGE was granted
-            if (scanner.hasAllFilesAccess()) scanner.scanFileTree(onBatch = handle)
-            // Source 3: SAF trees the user explicitly authorized
-            for (perm in context.contentResolver.persistedUriPermissions) {
-                if (perm.isReadPermission) {
-                    runCatching { scanner.scanSafTree(perm.uri, handle) }
+            suspend fun ensureParentDirs(path: String) {
+                var parent = File(path).parentFile
+                var depth = 0
+                while (parent != null && depth < 30) {
+                    val p = parent.absolutePath
+                    if (!seenParents.add(p)) break
+                    if (!known.containsKey(p)) {
+                        pendingNew += FileEntity(
+                            path = p, uri = Uri.fromFile(parent).toString(), name = parent.name,
+                            nameNormalized = TextNormalizer.normalize(parent.name), extension = "",
+                            mimeType = "vnd.android.document/directory", size = 0,
+                            dateAdded = parent.lastModified(), dateModified = parent.lastModified(),
+                            parentPath = parent.parent ?: "", category = "OTHER",
+                            isDirectory = true, contentIndexed = true,
+                            contentHash = null, mediaStoreId = null, lastSeenAt = now
+                        )
+                    } else {
+                        unchanged += p
+                    }
+                    parent = parent.parentFile
+                    depth++
                 }
             }
 
+            suspend fun handle(batch: List<ScannedFile>) {
+                for (sf in batch) {
+                    val ext = sf.name.substringAfterLast('.', "").lowercase()
+                    val nameNorm = TextNormalizer.normalize(sf.name)
+                    val category = FileClassifier.classify(sf.name, sf.mimeType, ext)
+                    val parentPath = File(sf.path).parent ?: ""
+                    val isImage = sf.mimeType.startsWith("image/")
+                    val k = known[sf.path]
+                    val changed = k == null ||
+                        k.size != sf.size ||
+                        k.dateModified != sf.dateModified ||
+                        k.name != sf.name
+
+                    if (!changed) {
+                        unchanged += sf.path
+                        // Resume support: a document whose text was never extracted.
+                        if (sf.isDirectory.not() && !isImage && k!!.contentIndexed.not()) {
+                            contentJobs += sf
+                        }
+                        if (deepScan && isImage && k!!.id != 0L) {
+                            existingImageJobs += k.id to sf
+                        }
+                    } else {
+                        val entity = FileEntity(
+                            id = k?.id ?: 0,
+                            path = sf.path, uri = sf.uri.toString(), name = sf.name,
+                            nameNormalized = nameNorm, extension = ext, mimeType = sf.mimeType,
+                            size = sf.size, dateAdded = sf.dateAdded, dateModified = sf.dateModified,
+                            parentPath = parentPath, category = category.name,
+                            isDirectory = sf.isDirectory,
+                            contentIndexed = sf.isDirectory,
+                            contentHash = null,
+                            mediaStoreId = sf.mediaStoreId,
+                            lastSeenAt = now
+                        )
+                        if (k == null) pendingNew += entity else pendingUpdate += entity
+                        if (!sf.isDirectory) {
+                            if (!isImage) contentJobs += sf
+                            else if (deepScan) contentJobs += sf
+                        }
+                        if (!sf.isDirectory) ensureParentDirs(sf.path) else ensureParentDirs(sf.path)
+                    }
+                    IndexingProgressTracker.update { it.copy(filesScanned = it.filesScanned + 1) }
+                }
+                flushBatch()
+            }
+
+            // ---- 2. Discovery (three sources, deduplicated via `known`) ----
+            scanner.scanMediaStore(::handle)
+            if (scanner.hasAllFilesAccess()) scanner.scanFileTree(onBatch = ::handle)
+            for (perm in context.contentResolver.persistedUriPermissions) {
+                if (perm.isReadPermission) {
+                    runCatching { scanner.scanSafTree(perm.uri, ::handle) }
+                }
+            }
+            flushBatch()
+
+            // ---- 3. Deep scan: OCR images that have no extracted text yet ----
+            if (deepScan && existingImageJobs.isNotEmpty()) {
+                val haveDocs = existingImageJobs.map { it.first }
+                    .chunked(400)
+                    .flatMap { fileDao.documentIdsAmong(it) }
+                    .toHashSet()
+                for ((id, sf) in existingImageJobs) {
+                    if (id !in haveDocs) contentJobs += sf
+                }
+            }
+
+            // ---- 4. Content extraction: parallel, progressive ----
+            if (contentJobs.isNotEmpty()) {
+                IndexingProgressTracker.update { it.copy(phase = "content") }
+                val gate = Semaphore(CONTENT_WORKERS)
+                coroutineScope {
+                    for (sf in contentJobs) {
+                        launch {
+                            gate.withPermit {
+                                runCatching { extractAndIndexContent(sf, deepScan) }
+                                IndexingProgressTracker.update {
+                                    it.copy(
+                                        documentsParsed = it.documentsParsed + 1,
+                                        filesIndexed = it.filesIndexed + 1,
+                                        currentPath = sf.name
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- 5. Finalize ----
             IndexingProgressTracker.update { it.copy(phase = "finalizing") }
             if (fullScan) pruneMissing(now)
             tfIdf.refreshCorpusStats()
@@ -97,123 +236,40 @@ class IndexingService(
         }
     }
 
-    private suspend fun indexOne(sf: ScannedFile, seenAt: Long) {
+    private suspend fun extractAndIndexContent(sf: ScannedFile, deepScan: Boolean) {
+        val id = fileDao.byPath(sf.path)?.id ?: return
         val ext = sf.name.substringAfterLast('.', "").lowercase()
         val nameNorm = TextNormalizer.normalize(sf.name)
-        val category = FileClassifier.classify(sf.name, sf.mimeType, ext)
-        val parentPath = File(sf.path).parent ?: ""
 
-        val existing = fileDao.byPath(sf.path)
-        val changed = existing == null ||
-            existing.size != sf.size ||
-            existing.dateModified != sf.dateModified ||
-            existing.name != sf.name
-
-        val id: Long
-        if (existing != null) {
-            id = existing.id
-            fileDao.update(
-                existing.copy(
-                    uri = sf.uri.toString(), name = sf.name, nameNormalized = nameNorm,
-                    extension = ext, mimeType = sf.mimeType, size = sf.size,
-                    dateAdded = sf.dateAdded, dateModified = sf.dateModified,
-                    parentPath = parentPath, category = category.name, isDirectory = sf.isDirectory,
-                    mediaStoreId = sf.mediaStoreId, lastSeenAt = seenAt
-                )
+        val result = runCatching {
+            val input = ExtractionInput(
+                context = context,
+                resolver = context.contentResolver,
+                uri = sf.uri,
+                file = File(sf.path).takeIf { it.canRead() },
+                name = sf.name,
+                mimeType = sf.mimeType,
+                extension = ext,
+                size = sf.size,
+                allowOcr = deepScan && ocrEnabled()
             )
-        } else {
-            id = fileDao.upsert(
-                FileEntity(
-                    path = sf.path, uri = sf.uri.toString(), name = sf.name,
-                    nameNormalized = nameNorm, extension = ext, mimeType = sf.mimeType,
-                    size = sf.size, dateAdded = sf.dateAdded, dateModified = sf.dateModified,
-                    parentPath = parentPath, category = category.name, isDirectory = sf.isDirectory,
-                    contentIndexed = false, contentHash = null,
-                    mediaStoreId = sf.mediaStoreId, lastSeenAt = seenAt
-                )
-            )
-            ensureParentDirs(sf.path, seenAt)
-        }
+            extractors.extract(input, includeOcr = deepScan && ocrEnabled())
+        }.getOrNull()
+        val text = result?.text.orEmpty()
 
-        if (sf.isDirectory) return
-
-        val needsParse = changed || existing?.contentIndexed != true
-        val isTextLike = extractors.isDeepParseable(ext, sf.mimeType)
-        val isImage = sf.mimeType.startsWith("image/")
-        val shouldParse = needsParse && isTextLike && (!isImage || ocrEnabled()) &&
-            sf.size in 1..ExtractionLimits.MAX_DEEP_PARSE_BYTES
-
-        if (shouldParse) {
-            val result = runCatching {
-                val input = toInput(sf, ext)
-                extractors.extract(input, includeOcr = ocrEnabled())
-            }.getOrNull()
-            val text = result?.text.orEmpty()
-
-            db.withTransaction {
-                searchDao.ftsDelete(id)
-                searchDao.ftsInsert(id, sf.name, sf.path, text)
-                if (text.isNotBlank()) {
-                    searchDao.insertDocument(DocumentEntity(id, text, result?.truncated == true, seenAt))
-                }
-            }
-            if (text.isNotBlank()) tfIdf.rebuildTerms(id, "$nameNorm $text")
-
-            fileDao.setContentIndexed(id, true)
-            IndexingProgressTracker.update {
-                it.copy(
-                    documentsParsed = it.documentsParsed + 1,
-                    filesIndexed = it.filesIndexed + 1,
-                    currentPath = sf.name
-                )
+        db.withTransaction {
+            searchDao.ftsDelete(id)
+            searchDao.ftsInsert(id, sf.name, sf.path, text)
+            if (text.isNotBlank()) {
+                searchDao.insertDocument(DocumentEntity(id, text, result?.truncated == true, System.currentTimeMillis()))
             }
         }
+        if (text.isNotBlank()) tfIdf.rebuildTerms(id, "$nameNorm $text")
 
-        // Streaming SHA-256 for exact-duplicate detection (bounded file size).
-        if (sf.size in 1..HASH_MAX_BYTES && existing?.contentHash == null) {
-            runCatching {
-                toInput(sf, ext).openStream().use { stream ->
-                    fileDao.setHash(id, HashUtils.sha256(stream))
-                }
-            }
-        }
-    }
-
-    private fun toInput(sf: ScannedFile, ext: String) = ExtractionInput(
-        context = context,
-        resolver = context.contentResolver,
-        uri = sf.uri,
-        file = File(sf.path).takeIf { it.canRead() },
-        name = sf.name,
-        mimeType = sf.mimeType,
-        extension = ext,
-        size = sf.size
-    )
-
-    /** Create directory rows for each parent path so browsing/stats work. */
-    private suspend fun ensureParentDirs(path: String, seenAt: Long) {
-        var parent = File(path).parentFile
-        var depth = 0
-        while (parent != null && depth < 30) {
-            val p = parent.absolutePath
-            if (fileDao.byPath(p) == null) {
-                fileDao.upsert(
-                    FileEntity(
-                        path = p, uri = Uri.fromFile(parent).toString(), name = parent.name,
-                        nameNormalized = TextNormalizer.normalize(parent.name), extension = "",
-                        mimeType = "vnd.android.document/directory", size = 0,
-                        dateAdded = parent.lastModified(), dateModified = parent.lastModified(),
-                        parentPath = parent.parent ?: "", category = "OTHER",
-                        isDirectory = true, contentIndexed = true,
-                        contentHash = null, mediaStoreId = null, lastSeenAt = seenAt
-                    )
-                )
-            } else {
-                fileDao.markSeen(p, seenAt)
-            }
-            parent = parent.parentFile
-            depth++
-        }
+        // Text-like files are done even when empty (avoid endless retries).
+        // Images keep contentIndexed=true too — deep scans find them via the
+        // documents table instead of this flag.
+        fileDao.setContentIndexed(id, true)
     }
 
     /** Drop index rows for files not seen in this scan. Disk is never touched. */
@@ -232,6 +288,6 @@ class IndexingService(
 
     companion object {
         const val KEY_LAST_SCAN = "last_scan_at"
-        const val HASH_MAX_BYTES = 30L * 1024 * 1024
+        private const val CONTENT_WORKERS = 3
     }
 }

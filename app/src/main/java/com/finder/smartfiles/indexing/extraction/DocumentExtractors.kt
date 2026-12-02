@@ -95,10 +95,10 @@ class PdfExtractor(private val ocr: OcrExtractor) : ContentExtractor {
                         stripper.startPage = 1
                         stripper.endPage = minOf(pages, 60)
                         val text = stripper.getText(doc)
-                        if (text.trim().length >= 40) {
+                        if (text.trim().length >= 40 || !input.allowOcr) {
                             text.clipTo(ExtractionLimits.MAX_CONTENT_CHARS)
                         } else {
-                            // Likely scanned PDF → OCR first pages.
+                            // Likely scanned PDF → OCR first pages (deep scans only).
                             val ocrText = ocr.ocrPdfPages(input, maxPages = 3)
                             (text + "\n" + ocrText).clipTo(ExtractionLimits.MAX_CONTENT_CHARS)
                         }
@@ -172,7 +172,8 @@ class OcrExtractor(private val appContext: Context) : ContentExtractor {
     override val id = "ocr"
 
     override fun canHandle(input: ExtractionInput): Boolean =
-        input.mimeType.startsWith("image/") &&
+        input.allowOcr &&
+            input.mimeType.startsWith("image/") &&
             input.size in 1..ExtractionLimits.MAX_OCR_BYTES
 
     override suspend fun extract(input: ExtractionInput): ExtractionResult =

@@ -60,6 +60,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Called when storage access becomes available (banner dismissed):
+     * refresh stats and — on first run only — start indexing automatically.
+     */
+    fun onStorageAccessAvailable() {
+        viewModelScope.launch {
+            val lastScan = db.indexStateDao().get(IndexingService.KEY_LAST_SCAN)
+            _state.value = _state.value.copy(lastScanAt = lastScan?.toLongOrNull())
+            if (lastScan == null && !IndexingProgressTracker.state.value.isRunning) {
+                reindex(full = true)
+            }
+        }
+    }
+
     fun reindex(full: Boolean = true) {
         IndexingWorker.enqueueNow(getApplication(), fullScan = full)
     }
