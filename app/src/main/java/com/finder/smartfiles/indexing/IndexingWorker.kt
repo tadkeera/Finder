@@ -98,11 +98,12 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_ONCE, androidx.work.ExistingWorkPolicy.REPLACE, req)
         }
 
-        /** Battery-conscious periodic incremental indexing (every 6 hours). */
+        /** Battery-friendly periodic incremental indexing: daily, only while charging. */
         fun schedulePeriodic(context: Context) {
-            val req = PeriodicWorkRequestBuilder<IndexingWorker>(6, TimeUnit.HOURS)
+            val req = PeriodicWorkRequestBuilder<IndexingWorker>(24, TimeUnit.HOURS)
                 .setConstraints(
                     androidx.work.Constraints.Builder()
+                        .setRequiresCharging(true)      // zero battery impact
                         .setRequiresBatteryNotLow(true)
                         .build()
                 )

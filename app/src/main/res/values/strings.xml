@@ -25,6 +25,7 @@
     <string name="action_deep_scan">Deep scan (OCR)</string>
     <string name="action_back">Back</string>
     <string name="action_enable">Enable</string>
+    <string name="action_ok">OK</string>
 
     <!-- Permissions -->
     <string name="permission_banner_title">Full storage access improves results</string>
@@ -77,6 +78,34 @@
     <string name="search_hint">Type a query — FINDER searches filenames and document contents.</string>
     <string name="search_no_results">No results found.</string>
     <string name="search_result_stats">%1$d results in %2$d ms</string>
+
+    <!-- Explorer -->
+    <string name="explorer_internal_storage">Internal storage</string>
+    <string name="explorer_new_folder">New folder</string>
+    <string name="explorer_new_file">New file</string>
+    <string name="explorer_rename">Rename</string>
+    <string name="explorer_move">Move</string>
+    <string name="explorer_copy">Copy</string>
+    <string name="explorer_paste">Paste here</string>
+    <string name="explorer_delete">Delete</string>
+    <string name="explorer_delete_confirm">Delete "%1$s" permanently? This cannot be undone.</string>
+    <string name="explorer_details">Details</string>
+    <string name="explorer_details_path">Path</string>
+    <string name="explorer_details_modified">Modified</string>
+    <string name="explorer_folder_label">Folder</string>
+    <string name="explorer_empty_folder">This folder is empty</string>
+    <string name="explorer_actions">Actions</string>
+    <string name="explorer_open_folder">Open folder</string>
+    <string name="explorer_move_hint">%1$d item(s) ready — navigate to the destination folder and tap "Paste here"</string>
+    <string name="explorer_msg_created">Created</string>
+    <string name="explorer_msg_renamed">Renamed</string>
+    <string name="explorer_msg_deleted">Deleted</string>
+    <string name="explorer_msg_moved">Done</string>
+    <string name="explorer_msg_failed">Operation failed</string>
+    <string name="search_ocr_chip">OCR (images)</string>
+    <string name="searching_storage">Searching your storage directly…</string>
+    <string name="searching_content">Reading file contents (and OCR)…</string>
+    <string name="categories_search_hint">Search within this category…</string>
 
     <!-- Categories screen -->
     <string name="categories_title">Browse by category</string>

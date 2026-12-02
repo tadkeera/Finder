@@ -1,5 +1,6 @@
 package com.finder.smartfiles.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
@@ -19,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.finder.smartfiles.R
 import com.finder.smartfiles.ui.analyzer.AnalyzerScreen
 import com.finder.smartfiles.ui.categories.CategoriesScreen
@@ -37,7 +40,7 @@ sealed class Destination(val route: String, val labelRes: Int, val icon: ImageVe
     data object Categories : Destination("categories", R.string.nav_categories, Icons.Filled.Category)
     data object Analyzer : Destination("analyzer", R.string.nav_analyzer, Icons.Filled.Analytics)
     data object Settings : Destination("settings", R.string.nav_settings, Icons.Filled.Settings)
-    data object Explorer : Destination("explorer", R.string.nav_explorer, Icons.Filled.Folder)
+    data object Explorer : Destination("explorer?path={path}", R.string.nav_explorer, Icons.Filled.Folder)
 }
 
 private val bottomBar = listOf(
@@ -51,15 +54,20 @@ fun FinderNavHost() {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
+    /** Open the in-app explorer at a real folder path. */
+    fun openFolderInApp(path: String) {
+        navController.navigate("explorer?path=${Uri.encode(path)}")
+    }
+
     Scaffold(
         bottomBar = {
-            if (currentRoute != Destination.Explorer.route) {
+            if (currentRoute?.startsWith("explorer") != true) {
                 NavigationBar {
                     bottomBar.forEach { dest ->
                         NavigationBarItem(
                             selected = currentRoute == dest.route,
                             onClick = {
-                                navController.navigate(dest.route) {
+                                navController.navigate(dest.route.substringBefore("?")) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                     launchSingleTop = true
                                     restoreState = true
@@ -79,13 +87,25 @@ fun FinderNavHost() {
             modifier = Modifier.padding(padding)
         ) {
             composable(Destination.Home.route) {
-                HomeScreen(onOpenExplorer = { navController.navigate(Destination.Explorer.route) })
+                HomeScreen(onOpenExplorer = { openFolderInApp("") })
             }
-            composable(Destination.Search.route) { SearchScreen() }
-            composable(Destination.Categories.route) { CategoriesScreen() }
+            composable(Destination.Search.route) {
+                SearchScreen(onOpenFolder = ::openFolderInApp)
+            }
+            composable(Destination.Categories.route) {
+                CategoriesScreen(onOpenFolder = ::openFolderInApp)
+            }
             composable(Destination.Analyzer.route) { AnalyzerScreen() }
             composable(Destination.Settings.route) { SettingsScreen() }
-            composable(Destination.Explorer.route) { ExplorerScreen(onBack = { navController.popBackStack() }) }
+            composable(
+                route = Destination.Explorer.route,
+                arguments = listOf(navArgument("path") { type = NavType.StringType; defaultValue = "" })
+            ) { entry ->
+                ExplorerScreen(
+                    initialPath = entry.arguments?.getString("path"),
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }

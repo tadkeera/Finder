@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.finder.smartfiles.R
 import com.finder.smartfiles.core.util.Format
 import com.finder.smartfiles.data.model.FileCategory
@@ -141,28 +142,34 @@ fun EmptyState(text: String) {
     }
 }
 
-/** Open a file with the system viewer (content:// or file://). */
+/**
+ * Open a file with the system viewer.
+ * File paths are converted to content:// via FileProvider — otherwise
+ * Android 7+ blocks the intent (FileUriExposedException) and "Open" fails.
+ */
 fun openFile(context: Context, uriString: String, mimeType: String) {
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uriString), mimeType.ifBlank { "*/*" })
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching {
+        var uri = Uri.parse(uriString)
+        if (uriString.startsWith("/") || uri.scheme == "file") {
+            val path = if (uriString.startsWith("/")) uriString else uri.path ?: return
+            uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File(path))
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType.ifBlank { "*/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
-    runCatching { context.startActivity(intent) }
 }
 
-/** Open the containing folder in a file manager. */
-fun openFolder(context: Context, path: String) {
+/** Fallback: open the containing folder in an external file manager. */
+fun openFolderExternal(context: Context, path: String) {
     val parent = File(path).parent ?: return
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(Uri.fromFile(File(parent)), "resource/folder")
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    val fallback = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary:" +
-            parent.removePrefix("/storage/emulated/0/")), "vnd.android.document/directory")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    runCatching { context.startActivity(intent) }.onFailure { runCatching { context.startActivity(fallback) } }
+    runCatching { context.startActivity(intent) }
 }
 
 fun categoryLabel(category: FileCategory): Int = when (category) {

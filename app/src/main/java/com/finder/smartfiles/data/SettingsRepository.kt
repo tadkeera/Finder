@@ -65,6 +65,9 @@ class AppContainer(private val context: Context) {
     val settings: SettingsRepository by lazy { SettingsRepository(context) }
     val searchEngine: SearchEngine by lazy { SearchEngine(database) }
     val analyzer: StorageAnalyzer by lazy { StorageAnalyzer(database) }
+    val liveSearch: com.finder.smartfiles.search.LiveSearch by lazy {
+        com.finder.smartfiles.search.LiveSearch(context)
+    }
 
     fun newIndexingService(): com.finder.smartfiles.indexing.IndexingService =
         com.finder.smartfiles.indexing.IndexingService(

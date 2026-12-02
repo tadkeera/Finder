@@ -27,11 +27,10 @@ import com.finder.smartfiles.ui.components.EmptyState
 import com.finder.smartfiles.ui.components.SearchResultCard
 import com.finder.smartfiles.ui.components.categoryLabel
 import com.finder.smartfiles.ui.components.openFile
-import com.finder.smartfiles.ui.components.openFolder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen() {
+fun SearchScreen(onOpenFolder: (String) -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as FinderApp
     val vm: SearchViewModel = viewModel(factory = viewModelFactory {
@@ -77,7 +76,7 @@ fun SearchScreen() {
             }
         }
 
-        // ---- Scope + category filters ----
+        // ---- Scope + OCR filters ----
         Row(
             Modifier
                 .fillMaxWidth()
@@ -100,7 +99,25 @@ fun SearchScreen() {
                 )
             }
         }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = state.ocrEnabled,
+                onClick = { vm.setOcr(!state.ocrEnabled) },
+                label = { Text(stringResource(R.string.search_ocr_chip)) }
+            )
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { vm.submit() }, enabled = !state.searching) {
+                Text(stringResource(R.string.action_search))
+            }
+        }
 
+        // ---- Category filter ----
         var categoryExpanded by remember { mutableStateOf(false) }
         Row(
             Modifier
@@ -126,58 +143,64 @@ fun SearchScreen() {
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.search_all_categories)) },
-                        onClick = {
-                            vm.setCategory(null)
-                            categoryExpanded = false
-                        }
+                        onClick = { vm.setCategory(null); categoryExpanded = false }
                     )
                     FileCategory.entries.forEach { cat ->
                         DropdownMenuItem(
                             text = { Text(stringResource(categoryLabel(cat))) },
-                            onClick = {
-                                vm.setCategory(cat)
-                                categoryExpanded = false
-                            }
+                            onClick = { vm.setCategory(cat); categoryExpanded = false }
                         )
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = { vm.submit() }, enabled = !state.searching) {
-                Text(stringResource(R.string.action_search))
+        }
+
+        // ---- Live progress indicators ----
+        if (state.storageSearching || state.contentSearching) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (state.contentSearching) stringResource(R.string.searching_content)
+                    else stringResource(R.string.searching_storage),
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
 
-        // ---- Results ----
-        val response = state.response
+        // ---- Results (live storage + index merged) ----
+        val results = state.displayResults
         when {
-            state.searching && response == null -> {
+            state.searching && results.isEmpty() -> {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
-            response == null -> EmptyState(stringResource(R.string.search_hint))
-            response.results.isEmpty() -> EmptyState(stringResource(R.string.search_no_results))
+            state.response == null && results.isEmpty() && !state.storageSearching ->
+                EmptyState(stringResource(R.string.search_hint))
+            results.isEmpty() -> EmptyState(stringResource(R.string.search_no_results))
             else -> {
                 Text(
-                    stringResource(
-                        R.string.search_result_stats,
-                        response.totalMatched,
-                        response.tookMs
-                    ),
+                    stringResource(R.string.search_result_stats, results.size, state.response?.tookMs ?: 0),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
                 LazyColumn(Modifier.weight(1f)) {
-                    items(response.results, key = { it.fileId }) { result ->
+                    items(results, key = { it.path }) { result ->
                         SearchResultCard(
                             result = result,
                             onOpen = { openFile(context, result.uri, result.mimeType) },
-                            onOpenFolder = { openFolder(context, result.path) }
+                            onOpenFolder = { onOpenFolder(result.parentPath) }
                         )
                     }
-                    if (response.results.size < response.totalMatched) {
+                    val response = state.response
+                    if (response != null && response.results.size < response.totalMatched) {
                         item {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                                 OutlinedButton(onClick = { vm.loadMore() }, enabled = !state.searching) {
@@ -186,6 +209,7 @@ fun SearchScreen() {
                             }
                         }
                     }
+                    item { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }

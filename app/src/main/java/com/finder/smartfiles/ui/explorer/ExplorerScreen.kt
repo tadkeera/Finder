@@ -1,149 +1,317 @@
 package com.finder.smartfiles.ui.explorer
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Environment
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.finder.smartfiles.R
+import com.finder.smartfiles.core.util.FileOps
 import com.finder.smartfiles.core.util.Format
-import com.finder.smartfiles.ui.components.EmptyState
+import com.finder.smartfiles.core.util.MoveSession
+import com.finder.smartfiles.ui.components.PermissionBanner
 import com.finder.smartfiles.ui.components.openFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
-/** One browsable entry. [doc] keeps the SAF handle so deep navigation works. */
-data class ExplorerEntry(val doc: DocumentFile) {
-    val name: String get() = doc.name ?: "?"
-    val isDirectory: Boolean get() = doc.isDirectory
-    val uri: String get() = doc.uri.toString()
-    val size: Long get() = doc.length()
-    val modified: Long get() = doc.lastModified()
-    val mimeType: String get() = doc.type ?: "*/*"
-}
-
-data class ExplorerUiState(
-    val current: DocumentFile? = null,
-    val entries: List<ExplorerEntry> = emptyList(),
-    val pathLabel: String = "",
-    val loading: Boolean = false
+data class ExplorerState(
+    val currentDir: File = Environment.getExternalStorageDirectory(),
+    val entries: List<File> = emptyList(),
+    val moveSession: MoveSession? = null,
+    val loading: Boolean = false,
+    val message: String? = null
 )
 
+/** Full file explorer working DIRECTLY on storage — no search index involved. */
 class ExplorerViewModel : ViewModel() {
-    private val _ui = MutableStateFlow(ExplorerUiState())
-    val ui: StateFlow<ExplorerUiState> = _ui
+    private val _state = MutableStateFlow(ExplorerState())
+    val state: StateFlow<ExplorerState> = _state
 
-    fun openTree(context: android.content.Context, tree: Uri) {
-        val root = DocumentFile.fromTreeUri(context, tree) ?: return
-        openDirectory(root, tree.toString())
+    init {
+        open(Environment.getExternalStorageDirectory())
     }
 
-    fun openDirectory(dir: DocumentFile, label: String) {
+    fun open(dir: File) {
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(loading = true, current = dir, pathLabel = label)
-            val entries = withContext(Dispatchers.IO) {
-                val children = runCatching { dir.listFiles() }.getOrDefault(emptyArray())
-                children.map { ExplorerEntry(it) }
-                    .sortedWith(
-                        compareByDescending<ExplorerEntry> { it.isDirectory }
-                            .thenBy { it.name.lowercase() }
-                    )
-            }
-            _ui.value = _ui.value.copy(entries = entries, loading = false)
+            _state.value = _state.value.copy(loading = true, currentDir = dir)
+            val entries = withContext(Dispatchers.IO) { FileOps.listEntries(dir) }
+            _state.value = _state.value.copy(entries = entries, loading = false)
         }
     }
+
+    fun refresh() = open(_state.value.currentDir)
+
+    fun up() {
+        val parent = _state.value.currentDir.parentFile
+        if (parent != null && parent.canRead()) open(parent)
+    }
+
+    private fun op(block: () -> Boolean, successMsg: Int, failMsg: Int) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { block() }.getOrDefault(false) }
+            _state.value = _state.value.copy(message = if (ok) "OK:$successMsg" else "ERR:$failMsg")
+            refresh()
+        }
+    }
+
+    fun createFolder(name: String) = op({ FileOps.createFolder(_state.value.currentDir, name) },
+        R.string.explorer_msg_created, R.string.explorer_msg_failed)
+
+    fun createFile(name: String) = op({ FileOps.createFile(_state.value.currentDir, name) },
+        R.string.explorer_msg_created, R.string.explorer_msg_failed)
+
+    fun rename(target: File, newName: String) = op({ FileOps.rename(target, newName) },
+        R.string.explorer_msg_renamed, R.string.explorer_msg_failed)
+
+    fun delete(target: File) = op({ FileOps.delete(target) },
+        R.string.explorer_msg_deleted, R.string.explorer_msg_failed)
+
+    fun startMove(sources: List<File>, cut: Boolean) {
+        _state.value = _state.value.copy(moveSession = MoveSession(sources, cut))
+    }
+
+    fun cancelMove() {
+        _state.value = _state.value.copy(moveSession = null)
+    }
+
+    fun pasteHere() {
+        val session = _state.value.moveSession ?: return
+        val dest = _state.value.currentDir
+        op(
+            { if (session.cut) FileOps.move(session.sources, dest) else FileOps.copy(session.sources, dest) },
+            R.string.explorer_msg_moved, R.string.explorer_msg_failed
+        )
+        cancelMove()
+    }
+
+    fun consumeMessage() {
+        _state.value = _state.value.copy(message = null)
+    }
+}
+
+private fun guessMime(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        ?: "application/octet-stream"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExplorerScreen(onBack: () -> Unit) {
+fun ExplorerScreen(
+    initialPath: String? = null,
+    onBack: () -> Unit = {}
+) {
     val context = LocalContext.current
+    val app = context.applicationContext as com.finder.smartfiles.FinderApp
     val vm: ExplorerViewModel = viewModel(factory = viewModelFactory {
         initializer { ExplorerViewModel() }
     })
-    val state by vm.ui.collectAsState()
+    val state by vm.state.collectAsState()
 
-    val treeLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            vm.openTree(context, uri)
+    // Navigate directly to a requested folder (e.g. "Open folder" from search results).
+    LaunchedEffect(initialPath) {
+        if (!initialPath.isNullOrBlank()) {
+            val target = File(initialPath)
+            val dir = if (target.isDirectory) target else target.parentFile
+            if (dir != null && dir.exists()) vm.open(dir)
         }
+    }
+
+    var menuFor by remember { mutableStateOf<File?>(null) }
+    var renameFor by remember { mutableStateOf<File?>(null) }
+    var deleteFor by remember { mutableStateOf<File?>(null) }
+    var detailsFor by remember { mutableStateOf<File?>(null) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var showNewFile by remember { mutableStateOf(false) }
+
+    val hasAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        android.os.Environment.isExternalStorageManager()
+    } else true
+
+    // ---- dialogs ----
+    if (showNewFolder) NameDialog(stringResource(R.string.explorer_new_folder)) { name ->
+        showNewFolder = false
+        if (name != null) vm.createFolder(name)
+    }
+    if (showNewFile) NameDialog(stringResource(R.string.explorer_new_file)) { name ->
+        showNewFile = false
+        if (name != null) vm.createFile(name)
+    }
+    renameFor?.let { target ->
+        NameDialog(stringResource(R.string.explorer_rename), initial = target.name) { name ->
+            renameFor = null
+            if (name != null) vm.rename(target, name)
+        }
+    }
+    deleteFor?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteFor = null },
+            title = { Text(stringResource(R.string.explorer_delete)) },
+            text = { Text(stringResource(R.string.explorer_delete_confirm, target.name)) },
+            confirmButton = {
+                TextButton(onClick = { vm.delete(target); deleteFor = null }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteFor = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+    detailsFor?.let { target ->
+        AlertDialog(
+            onDismissRequest = { detailsFor = null },
+            title = { Text(target.name) },
+            text = {
+                Text(
+                    "${stringResource(R.string.explorer_details_path)}: ${target.absolutePath}\n" +
+                        "${stringResource(R.string.home_files)}: ${Format.size(FileOps.totalSize(target))}\n" +
+                        "${stringResource(R.string.explorer_details_modified)}: ${Format.date(target.lastModified())}"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { detailsFor = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.nav_explorer)) },
+            title = {
+                Text(
+                    if (state.currentDir == Environment.getExternalStorageDirectory())
+                        stringResource(R.string.explorer_internal_storage)
+                    else state.currentDir.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = {
+                    if (state.currentDir.parentFile?.canRead() == true) vm.up() else onBack()
+                }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
             },
             actions = {
-                TextButton(onClick = { treeLauncher.launch(null) }) {
-                    Text(stringResource(R.string.explorer_pick_folder))
+                if (state.moveSession != null) {
+                    FilledTonalButton(onClick = { vm.pasteHere() }, modifier = Modifier.padding(end = 4.dp)) {
+                        Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.explorer_paste))
+                    }
+                    IconButton(onClick = { vm.cancelMove() }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel))
+                    }
+                }
+                IconButton(onClick = { showNewFolder = true }) {
+                    Icon(Icons.Filled.CreateNewFolder, contentDescription = stringResource(R.string.explorer_new_folder))
+                }
+                IconButton(onClick = { showNewFile = true }) {
+                    Icon(Icons.Filled.NoteAdd, contentDescription = stringResource(R.string.explorer_new_file))
                 }
             }
         )
 
-        if (state.current == null) {
-            EmptyState(stringResource(R.string.explorer_empty_hint))
-            return@Column
+        // Current path (tap-to-copy style breadcrumb)
+        Text(
+            state.currentDir.absolutePath,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+        )
+
+        if (!hasAccess) {
+            val activity = context as? com.finder.smartfiles.MainActivity
+            if (activity != null) {
+                PermissionBanner(onGrantAllFiles = { activity.requestAllFilesAccess() })
+            }
+        }
+
+        if (state.moveSession != null) {
+            val session = state.moveSession
+            if (session != null) {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.explorer_move_hint,
+                            session.sources.size
+                        ),
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
 
         if (state.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
-        LazyColumn {
-            items(state.entries, key = { it.uri }) { entry ->
+        if (state.entries.isEmpty() && !state.loading) {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.explorer_empty_folder))
+            }
+        }
+
+        LazyColumn(Modifier.weight(1f)) {
+            items(state.entries, key = { it.absolutePath }) { entry ->
                 ListItem(
                     leadingContent = {
                         Icon(
-                            if (entry.isDirectory) Icons.Filled.Folder else Icons.Outlined.InsertDriveFile,
+                            if (entry.isDirectory) Icons.Filled.Folder else Icons.Filled.InsertDriveFile,
                             contentDescription = null,
                             tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    headlineContent = { Text(entry.name, maxLines = 1) },
+                    headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
-                        if (!entry.isDirectory) {
-                            Text("${Format.size(entry.size)} · ${Format.date(entry.modified)}", maxLines = 1)
+                        Text(
+                            if (entry.isDirectory) stringResource(R.string.explorer_folder_label)
+                            else "${Format.size(entry.length())} · ${Format.date(entry.lastModified())}",
+                            maxLines = 1
+                        )
+                    },
+                    trailingContent = {
+                        IconButton(onClick = { menuFor = entry }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.explorer_actions))
                         }
                     },
                     modifier = Modifier.clickable {
-                        if (entry.isDirectory) {
-                            vm.openDirectory(entry.doc, entry.name)
-                        } else {
-                            openFile(context, entry.uri, entry.mimeType)
-                        }
+                        if (entry.isDirectory) vm.open(entry)
+                        else openFile(context, entry.absolutePath, guessMime(entry.name))
                     }
                 )
                 HorizontalDivider()
@@ -151,4 +319,80 @@ fun ExplorerScreen(onBack: () -> Unit) {
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
+
+    // Per-item action menu
+    menuFor?.let { target ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            title = { Text(target.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    if (!target.isDirectory) {
+                        TextButton(onClick = {
+                            menuFor = null
+                            openFile(context, target.absolutePath, guessMime(target.name))
+                        }) { Text(stringResource(R.string.action_open)) }
+                    } else {
+                        TextButton(onClick = { menuFor = null; vm.open(target) }) {
+                            Text(stringResource(R.string.explorer_open_folder))
+                        }
+                    }
+                    TextButton(onClick = { renameFor = target; menuFor = null }) {
+                        Text(stringResource(R.string.explorer_rename))
+                    }
+                    TextButton(onClick = { vm.startMove(listOf(target), cut = true); menuFor = null }) {
+                        Text(stringResource(R.string.explorer_move))
+                    }
+                    TextButton(onClick = { vm.startMove(listOf(target), cut = false); menuFor = null }) {
+                        Text(stringResource(R.string.explorer_copy))
+                    }
+                    TextButton(onClick = { detailsFor = target; menuFor = null }) {
+                        Text(stringResource(R.string.explorer_details))
+                    }
+                    TextButton(onClick = { deleteFor = target; menuFor = null }) {
+                        Text(
+                            stringResource(R.string.explorer_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { menuFor = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    // Toast-like message
+    state.message?.let { msg ->
+        LaunchedEffect(msg) {
+            kotlinx.coroutines.delay(1500)
+            vm.consumeMessage()
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String = "", onResult: (String?) -> Unit) {
+    var value by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = { onResult(null) },
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onResult(value.trim().ifBlank { null }) }) {
+                Text(stringResource(R.string.action_ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onResult(null) }) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
 }
