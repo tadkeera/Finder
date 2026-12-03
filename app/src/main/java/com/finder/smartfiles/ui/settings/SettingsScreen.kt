@@ -163,6 +163,32 @@ fun SettingsScreen(onOpenTrash: () -> Unit = {}) {
 
         item { SectionHeader(stringResource(R.string.settings_about)) }
         item {
+            // Developer — tapping the name opens the company link.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            ListItem(
+                headlineContent = {
+                    Text(stringResource(R.string.settings_developer))
+                },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.developer_name),
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                    )
+                },
+                modifier = Modifier.clickable {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://link.gettap.co/tadkrah")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+            )
+        }
+        item {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.app_name)) },
                 supportingContent = {

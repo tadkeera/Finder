@@ -94,13 +94,31 @@ fun FinderNavHost() {
             modifier = Modifier.padding(padding)
         ) {
             composable(Destination.Home.route) {
-                HomeScreen(onOpenExplorer = { openFolderInApp("") })
+                HomeScreen(
+                    onOpenExplorer = { openFolderInApp("") },
+                    onOpenImage = ::openImageInApp,
+                    onOpenCategory = { cat ->
+                        if (cat.isBlank()) navController.navigate("categories")
+                        else navController.navigate("categories?cat=$cat")
+                    },
+                    onOpenTrash = { navController.navigate("trash") }
+                )
             }
             composable(Destination.Search.route) {
                 SearchScreen(onOpenFolder = ::openFolderInApp, onOpenImage = ::openImageInApp)
             }
             composable(Destination.Categories.route) {
                 CategoriesScreen(onOpenFolder = ::openFolderInApp, onOpenImage = ::openImageInApp)
+            }
+            composable(
+                route = "categories?cat={cat}",
+                arguments = listOf(navArgument("cat") { type = NavType.StringType; defaultValue = "" })
+            ) { entry ->
+                CategoriesScreen(
+                    initialCategory = entry.arguments?.getString("cat")?.ifBlank { null },
+                    onOpenFolder = ::openFolderInApp,
+                    onOpenImage = ::openImageInApp
+                )
             }
             composable(Destination.Analyzer.route) { AnalyzerScreen() }
             composable(Destination.Settings.route) { SettingsScreen(onOpenTrash = { navController.navigate("trash") }) }

@@ -153,4 +153,16 @@
     <string name="viewer_share">Share</string>
     <string name="viewer_prev">Previous</string>
     <string name="viewer_next">Next</string>
+    <string name="home_greeting_morning">Good Morning</string>
+    <string name="home_greeting_afternoon">Good Afternoon</string>
+    <string name="home_greeting_evening">Good Evening</string>
+    <string name="home_storage_card_title">Device Storage</string>
+    <string name="home_usage">Usage</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_recently_deleted">Recently Deleted</string>
+    <string name="home_documents">Documents</string>
+    <string name="home_trash_count">%d item(s) in the bin</string>
+    <string name="settings_developer">Developed by:</string>
+    <string name="developer_name">Tadkrah Software Solution</string>
 </resources>

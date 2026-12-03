@@ -80,12 +80,23 @@ class CategoriesViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> Unit = {}) {
+fun CategoriesScreen(
+    initialCategory: String? = null,
+    onOpenFolder: (String) -> Unit = {},
+    onOpenImage: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val app = context.applicationContext as FinderApp
     val vm: CategoriesViewModel = viewModel(factory = viewModelFactory {
         initializer { CategoriesViewModel(app.container) }
     })
+    LaunchedEffect(initialCategory) {
+        if (!initialCategory.isNullOrBlank()) {
+            runCatching {
+                vm.select(com.finder.smartfiles.data.model.FileCategory.valueOf(initialCategory))
+            }
+        }
+    }
     val state by vm.ui.collectAsState()
     var filter by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<FileEntity?>(null) }

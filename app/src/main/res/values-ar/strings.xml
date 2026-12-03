@@ -153,4 +153,16 @@
     <string name="viewer_share">مشاركة</string>
     <string name="viewer_prev">السابق</string>
     <string name="viewer_next">التالي</string>
+    <string name="home_greeting_morning">صباح الخير</string>
+    <string name="home_greeting_afternoon">مساء الخير</string>
+    <string name="home_greeting_evening">مساء الخير</string>
+    <string name="home_storage_card_title">مساحة الجهاز</string>
+    <string name="home_usage">الاستخدام</string>
+    <string name="home_see_all">عرض الكل</string>
+    <string name="home_recent">الأخيرة</string>
+    <string name="home_recently_deleted">المحذوفات مؤخراً</string>
+    <string name="home_documents">مستندات</string>
+    <string name="home_trash_count">%d عنصر في السلة</string>
+    <string name="settings_developer">تطوير:</string>
+    <string name="developer_name">Tadkrah Software Solution</string>
 </resources>

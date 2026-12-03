@@ -1,89 +1,91 @@
 package com.finder.smartfiles.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// FINDER brand palette — deep indigo/teal, professional and calm.
-private val Indigo80 = Color(0xFFB6C2FF)
-private val Indigo40 = Color(0xFF3F51B5)
-private val Teal80 = Color(0xFF4DD0E1)
-private val Teal40 = Color(0xFF00838F)
-private val Sand80 = Color(0xFFFFE0B2)
-private val Sand40 = Color(0xFFEF6C00)
+// FINDER brand palette — modern violet, inspired by the new UI design.
+private val Violet = Color(0xFF7B61FF)
+private val VioletLight = Color(0xFFB8A9FF)
+private val BlueAccent = Color(0xFF5A8DFF)
+private val Lavender = Color(0xFFF4F2FC)
+private val VioletContainer = Color(0xFFEDE9FF)
+private val Amber = Color(0xFFFFB74D)
+private val Pink = Color(0xFFFF6B8A)
+private val Teal = Color(0xFF26C6DA)
 
 private val LightColors = lightColorScheme(
-    primary = Indigo40,
+    primary = Violet,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE3E8FF),
-    onPrimaryContainer = Color(0xFF0A1B64),
-    secondary = Teal40,
+    primaryContainer = VioletContainer,
+    onPrimaryContainer = Color(0xFF2E1A6E),
+    secondary = BlueAccent,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCCEFF3),
-    onSecondaryContainer = Color(0xFF00252A),
-    tertiary = Sand40,
-    background = Color(0xFFF8F9FC),
+    secondaryContainer = Color(0xFFDCE7FF),
+    onSecondaryContainer = Color(0xFF0A2A66),
+    tertiary = Amber,
+    onTertiary = Color(0xFF3D2E00),
+    tertiaryContainer = Color(0xFFFFE9C2),
+    onTertiaryContainer = Color(0xFF4A3200),
+    background = Lavender,
     surface = Color.White,
-    surfaceVariant = Color(0xFFE7E9F2),
-    onBackground = Color(0xFF1A1C22),
-    onSurface = Color(0xFF1A1C22)
+    surfaceVariant = Color(0xFFE8E4F5),
+    onBackground = Color(0xFF1D1B26),
+    onSurface = Color(0xFF1D1B26),
+    onSurfaceVariant = Color(0xFF5A5470),
+    error = Color(0xFFE5484D)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Indigo80,
-    onPrimary = Color(0xFF12225E),
-    primaryContainer = Color(0xFF2A3A8F),
-    onPrimaryContainer = Color(0xFFE3E8FF),
-    secondary = Teal80,
-    onSecondary = Color(0xFF00363D),
-    secondaryContainer = Color(0xFF004D56),
-    onSecondaryContainer = Color(0xFFCCEFF3),
-    tertiary = Sand80,
-    background = Color(0xFF121318),
-    surface = Color(0xFF1A1C22),
-    surfaceVariant = Color(0xFF2A2C36),
-    onBackground = Color(0xFFE3E4EC),
-    onSurface = Color(0xFFE3E4EC)
+    primary = VioletLight,
+    onPrimary = Color(0xFF2E1A6E),
+    primaryContainer = Color(0xFF4A37A8),
+    onPrimaryContainer = Color(0xFFEDE9FF),
+    secondary = Color(0xFF9DBAFF),
+    onSecondary = Color(0xFF0A2A66),
+    secondaryContainer = Color(0xFF27407A),
+    onSecondaryContainer = Color(0xFFDCE7FF),
+    tertiary = Amber,
+    background = Color(0xFF14121C),
+    surface = Color(0xFF1D1B26),
+    surfaceVariant = Color(0xFF2B2838),
+    onBackground = Color(0xFFECEAF4),
+    onSurface = Color(0xFFECEAF4),
+    onSurfaceVariant = Color(0xFFB6B0CC)
 )
 
-private val FinderTypography = Typography(
+private val AppTypography = Typography(
     headlineMedium = Typography().headlineMedium.copy(fontWeight = FontWeight.Bold),
-    titleLarge = Typography().titleLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = Typography().titleLarge.copy(fontWeight = FontWeight.Bold),
     titleMedium = Typography().titleMedium.copy(fontWeight = FontWeight.SemiBold),
     labelLarge = Typography().labelLarge.copy(letterSpacing = 0.2.sp)
 )
 
-/**
- * FINDER theme. Material Design 3, light/dark, dynamic color on Android 12+.
- * RTL is automatic (Compose mirrors layouts for Arabic locales).
- */
 @Composable
 fun FinderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColors
-        else -> LightColors
-    }
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = FinderTypography,
+        colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = AppTypography,
         content = content
     )
+}
+
+/** Brand accent colors for custom cards (storage bar, category tiles). */
+object FinderColors {
+    val violet = Violet
+    val violetLight = VioletLight
+    val blue = BlueAccent
+    val amber = Amber
+    val pink = Pink
+    val teal = Teal
+    val lavender = Lavender
 }
