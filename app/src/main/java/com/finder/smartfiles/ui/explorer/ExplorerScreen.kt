@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -43,24 +44,53 @@ data class ExplorerState(
     val entries: List<File> = emptyList(),
     val moveSession: MoveSession? = null,
     val loading: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val focusPath: String? = null
 )
 
 /** Full file explorer working DIRECTLY on storage — no search index involved. */
 class ExplorerViewModel : ViewModel() {
     private val _state = MutableStateFlow(ExplorerState())
     val state: StateFlow<ExplorerState> = _state
+    private var openJob: kotlinx.coroutines.Job? = null
 
-    init {
-        open(Environment.getExternalStorageDirectory())
+    /**
+     * SINGLE navigation entry point: accepts a file OR a folder OR blank.
+     * A file target opens its containing folder and remembers the file to
+     * focus (scroll + highlight). No competing auto-open exists anymore, so
+     * the requested listing can never be overwritten by a stale one.
+     */
+    fun openTarget(path: String?) {
+        val raw = path?.trim().orEmpty()
+        if (raw.isEmpty()) {
+            open(Environment.getExternalStorageDirectory(), focusFile = null)
+            return
+        }
+        val target = File(raw)
+        when {
+            target.isDirectory -> open(target, focusFile = null)
+            target.parentFile != null && target.parentFile.exists() ->
+                open(target.parentFile, focusFile = target.absolutePath)
+            else -> open(Environment.getExternalStorageDirectory(), focusFile = null)
+        }
     }
 
-    fun open(dir: File) {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, currentDir = dir)
-            val entries = withContext(Dispatchers.IO) { FileOps.listEntries(dir) }
+    fun open(dir: File, focusFile: String? = null) {
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            _state.value = _state.value.copy(
+                loading = true, currentDir = dir,
+                focusPath = focusFile, entries = emptyList()
+            )
+            val entries = withContext(Dispatchers.IO) {
+                runCatching { FileOps.listEntries(dir) }.getOrDefault(emptyList())
+            }
             _state.value = _state.value.copy(entries = entries, loading = false)
         }
+    }
+
+    fun clearFocus() {
+        _state.value = _state.value.copy(focusPath = null)
     }
 
     fun refresh() = open(_state.value.currentDir)
@@ -133,28 +163,28 @@ fun ExplorerScreen(
     })
     val state by vm.state.collectAsState()
     val listState = rememberLazyListState()
-    var focusTarget by remember { mutableStateOf(initialPath) }
-    var highlightPath by remember { mutableStateOf<String?>(null) }
 
-    // Navigate directly to a requested folder (e.g. "Open folder" from search results).
-    LaunchedEffect(initialPath) {
-        if (!initialPath.isNullOrBlank()) {
-            val target = File(initialPath)
-            val dir = if (target.isDirectory) target else target.parentFile
-            if (dir != null && dir.exists()) vm.open(dir)
-        }
+    // THE navigation entry point (file -> its folder + focus; folder -> itself).
+    LaunchedEffect(Unit) {
+        vm.openTarget(initialPath)
     }
 
-    // Scroll to and highlight the exact file the user asked for.
-    LaunchedEffect(state.entries, focusTarget) {
-        val target = focusTarget ?: return@LaunchedEffect
-        val idx = state.entries.indexOfFirst { it.absolutePath == target }
+    // Scroll to the requested file and keep it highlighted for 4 seconds.
+    LaunchedEffect(state.entries, state.focusPath, state.loading) {
+        val target = state.focusPath ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        val focusName = File(target).name
+        val idx = state.entries.indexOfFirst { entry ->
+            entry.absolutePath == target || entry.name.equals(focusName, true)
+        }
         if (idx >= 0) {
             listState.animateScrollToItem(idx)
-            highlightPath = target
             kotlinx.coroutines.delay(4000)
-            highlightPath = null
-            focusTarget = null
+            vm.clearFocus()
+        } else {
+            // File not present in this listing (deleted/hidden) — never keep stale state.
+            kotlinx.coroutines.delay(2500)
+            vm.clearFocus()
         }
     }
 
@@ -306,16 +336,31 @@ fun ExplorerScreen(
 
         LazyColumn(Modifier.weight(1f), state = listState) {
             items(state.entries, key = { it.absolutePath }) { entry ->
+                val focusName = state.focusPath?.let { java.io.File(it).name }
+                val isFocused = state.focusPath != null && (
+                    entry.absolutePath == state.focusPath ||
+                        (focusName != null && entry.name.equals(focusName, true))
+                    )
                 ListItem(
                     leadingContent = {
                         Icon(
                             if (entry.isDirectory) Icons.Filled.Folder else Icons.Filled.InsertDriveFile,
                             contentDescription = null,
-                            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary
+                            tint = if (isFocused) MaterialTheme.colorScheme.primary
+                            else if (entry.isDirectory) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    headlineContent = {
+                        Text(
+                            entry.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (isFocused) FontWeight.Bold else null,
+                            color = if (isFocused) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
                     supportingContent = {
                         Text(
                             if (entry.isDirectory) stringResource(R.string.explorer_folder_label)
@@ -329,7 +374,7 @@ fun ExplorerScreen(
                         }
                     },
                     colors = ListItemDefaults.colors(
-                        containerColor = if (entry.absolutePath == highlightPath)
+                        containerColor = if (isFocused)
                             MaterialTheme.colorScheme.tertiaryContainer
                         else MaterialTheme.colorScheme.surface
                     ),
