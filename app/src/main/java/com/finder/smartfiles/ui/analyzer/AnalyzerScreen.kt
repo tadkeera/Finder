@@ -44,7 +44,7 @@ import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.R
 import com.finder.smartfiles.analysis.DuplicateGroup
 import com.finder.smartfiles.core.util.Format
-import com.finder.smartfiles.data.db.FileEntity
+import com.finder.smartfiles.data.model.FileItem
 import com.finder.smartfiles.ui.components.EmptyState
 import com.finder.smartfiles.ui.components.SectionHeader
 import com.finder.smartfiles.ui.components.openFile
@@ -57,36 +57,49 @@ enum class AnalyzerTab { DUPLICATES, LARGE, EMPTY, OLD }
 data class AnalyzerUiState(
     val tab: AnalyzerTab = AnalyzerTab.DUPLICATES,
     val duplicates: List<DuplicateGroup> = emptyList(),
-    val large: List<FileEntity> = emptyList(),
-    val empty: List<FileEntity> = emptyList(),
-    val old: List<FileEntity> = emptyList(),
+    val large: List<FileItem> = emptyList(),
+    val empty: List<FileItem> = emptyList(),
+    val old: List<FileItem> = emptyList(),
     val recoverableBytes: Long = 0,
     val loading: Boolean = true
 )
 
+/** Direct on-demand analysis — no index, each refresh walks storage. */
 class AnalyzerViewModel(application: Application) : AndroidViewModel(application) {
+
     private val container = (application as FinderApp).container
-    private val analyzer = container.analyzer
+
     private val _ui = MutableStateFlow(AnalyzerUiState())
     val ui: StateFlow<AnalyzerUiState> = _ui
 
-    init { refresh() }
+    init {
+        refresh()
+    }
 
     fun refresh() {
         viewModelScope.launch {
-            _ui.value = AnalyzerUiState(
-                duplicates = analyzer.duplicateGroups(),
-                large = analyzer.largestFiles(50),
-                empty = analyzer.emptyFiles(200),
-                old = analyzer.oldestFiles(50),
-                recoverableBytes = analyzer.recoverableEstimateBytes(),
-                loading = false
-            )
+            _ui.value = _ui.value.copy(loading = true)
+            runCatching {
+                when (_ui.value.tab) {
+                    AnalyzerTab.DUPLICATES -> {
+                        val dupes = container.analyzer.duplicateGroups()
+                        val waste = dupes.sumOf { g ->
+                            g.totalSize - (g.files.maxOfOrNull { it.size } ?: 0)
+                        }
+                        _ui.value = _ui.value.copy(duplicates = dupes, recoverableBytes = waste)
+                    }
+                    AnalyzerTab.LARGE -> _ui.value = _ui.value.copy(large = container.analyzer.largestFiles())
+                    AnalyzerTab.EMPTY -> _ui.value = _ui.value.copy(empty = container.analyzer.emptyFiles())
+                    AnalyzerTab.OLD -> _ui.value = _ui.value.copy(old = container.analyzer.oldestFiles())
+                }
+            }
+            _ui.value = _ui.value.copy(loading = false)
         }
     }
 
     fun setTab(tab: AnalyzerTab) {
         _ui.value = _ui.value.copy(tab = tab)
+        refresh()
     }
 }
 
@@ -100,7 +113,7 @@ fun AnalyzerScreen() {
     val state by vm.ui.collectAsState()
 
     // System-confirmed batch deletion (API 30+). The app NEVER deletes silently.
-    var pendingDelete by remember { mutableStateOf<List<FileEntity>>(emptyList()) }
+    var pendingDelete by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { vm.refresh() }
@@ -304,16 +317,16 @@ fun AnalyzerScreen() {
                     }
                 }
             }
-            AnalyzerTab.LARGE -> items(state.large, key = { "l${it.id}" }) { ModernFileLine(it) }
-            AnalyzerTab.EMPTY -> items(state.empty, key = { "e${it.id}" }) { ModernFileLine(it) }
-            AnalyzerTab.OLD -> items(state.old, key = { "o${it.id}" }) { ModernFileLine(it) }
+            AnalyzerTab.LARGE -> items(state.large, key = { "l${it.path}" }) { ModernFileLine(it) }
+            AnalyzerTab.EMPTY -> items(state.empty, key = { "e${it.path}" }) { ModernFileLine(it) }
+            AnalyzerTab.OLD -> items(state.old, key = { "o${it.path}" }) { ModernFileLine(it) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun ModernFileLine(file: FileEntity) {
+private fun ModernFileLine(file: FileItem) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

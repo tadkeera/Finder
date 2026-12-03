@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.DonutSmall
+import androidx.compose.material.icons.rounded.SettingsSuggest
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
@@ -69,7 +71,7 @@ sealed class Destination(val route: String, val labelRes: Int, val icon: ImageVe
     data object Search : Destination("search", R.string.nav_search, Icons.Rounded.Search)
     data object Categories : Destination("categories", R.string.nav_categories, Icons.Rounded.GridView)
     data object Analyzer : Destination("analyzer", R.string.nav_analyzer, Icons.Rounded.DonutSmall)
-    data object Settings : Destination("settings", R.string.nav_settings, Icons.Rounded.Settings)
+    data object Settings : Destination("settings", R.string.nav_settings, Icons.Rounded.SettingsSuggest)
     data object Explorer : Destination("explorer?path={path}", R.string.nav_explorer, Icons.Filled.Folder)
 }
 
@@ -148,7 +150,9 @@ fun FinderNavHost() {
                                     stringResource(dest.labelRes),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) Ui.violet
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }

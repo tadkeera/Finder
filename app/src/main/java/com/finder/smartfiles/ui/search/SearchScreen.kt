@@ -1,6 +1,7 @@
 package com.finder.smartfiles.ui.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,9 +12,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -125,32 +129,49 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> U
             }
         }
 
-        // ---- Scope chips ----
+        // ---- Scope chips: segmented pills (theme-selector style) ----
+        val scopeOptions = listOf(SearchScope.ALL, SearchScope.FILE_NAME, SearchScope.CONTENT)
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SearchScope.entries.forEach { scope ->
-                FilterChip(
-                    selected = state.scope == scope,
-                    onClick = { vm.setScope(scope) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Ui.violet,
-                        selectedLabelColor = androidx.compose.ui.graphics.Color.White
-                    ),
-                    label = {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Ui.lavender)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                scopeOptions.forEach { option ->
+                    val active = state.scope == option
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (active) Ui.violet else Color.Transparent)
+                            .clickable {
+                                vm.setScope(option)
+                                vm.submit()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            when (scope) {
-                                SearchScope.ALL -> stringResource(R.string.search_scope_all)
-                                SearchScope.FILE_NAME -> stringResource(R.string.search_scope_name)
-                                SearchScope.CONTENT -> stringResource(R.string.search_scope_content)
-                            }
+                            stringResource(
+                                when (option) {
+                                    SearchScope.ALL -> R.string.chip_all
+                                    SearchScope.FILE_NAME -> R.string.chip_file_name
+                                    SearchScope.CONTENT -> R.string.chip_content
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) Color.White else Ui.gray,
+                            maxLines = 1
                         )
                     }
-                )
+                }
             }
         }
 
@@ -176,13 +197,12 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> U
             GradientButton(text = stringResource(R.string.action_search), onClick = { vm.submit() }, enabled = !state.searching)
         }
 
-        // ---- Category filter ----
+        // ---- Category filter (same look as search field) ----
         var categoryExpanded by remember { mutableStateOf(false) }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            shadowElevation = 4.dp
         ) {
             ExposedDropdownMenuBox(
                 expanded = categoryExpanded,
@@ -190,22 +210,37 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> U
             ) {
                 OutlinedTextField(
                     value = state.category?.let { stringResource(categoryLabel(it)) }
-                        ?: stringResource(R.string.search_all_categories),
+                        ?: stringResource(R.string.search_category_all),
                     onValueChange = {},
                     readOnly = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                    modifier = Modifier.menuAnchor(),
-                    singleLine = true
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.FilterList, contentDescription = null,
+                            tint = Ui.gray, modifier = Modifier.size(18.dp)
+                        )
+                    }
                 )
                 ExposedDropdownMenu(
                     expanded = categoryExpanded,
                     onDismissRequest = { categoryExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.search_all_categories)) },
+                        text = { Text(stringResource(R.string.search_category_all)) },
                         onClick = { vm.setCategory(null); categoryExpanded = false }
                     )
-                    FileCategory.entries.forEach { cat ->
+                    enumValues<FileCategory>().forEach { cat ->
                         DropdownMenuItem(
                             text = { Text(stringResource(categoryLabel(cat))) },
                             onClick = { vm.setCategory(cat); categoryExpanded = false }
@@ -242,12 +277,12 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> U
                     CircularProgressIndicator(color = Ui.violet)
                 }
             }
-            state.response == null && results.isEmpty() && !state.storageSearching ->
+            state.liveResults.isEmpty() && !state.searching ->
                 ModernEmpty(stringResource(R.string.search_hint))
             results.isEmpty() -> ModernEmpty(stringResource(R.string.search_no_results))
             else -> {
                 Text(
-                    stringResource(R.string.search_result_stats, results.size, state.response?.tookMs ?: 0),
+                    stringResource(R.string.search_result_stats, results.size, state.tookMs),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -262,20 +297,6 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> U
                             },
                             onOpenFolder = { onOpenFolder(result.path) }
                         )
-                    }
-                    val response = state.response
-                    if (response != null && response.results.size < response.totalMatched) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                OutlinedButton(
-                                    onClick = { vm.loadMore() },
-                                    enabled = !state.searching,
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(stringResource(R.string.action_load_more))
-                                }
-                            }
-                        }
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }

@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
 }
 
 android {
@@ -15,8 +14,8 @@ android {
         applicationId = "com.finder.smartfiles"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.7"
+        versionCode = 10
+        versionName = "1.0.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -76,10 +75,6 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -98,17 +93,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Room + FTS5 (FTS5 virtual table is created in FinderDatabase.Callback)
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-    // Bundled SQLite with FTS5 — fixes "no such module: fts5" on Xiaomi/MIUI & other OEM ROMs
-    implementation(libs.osmerion.sqlite.android)
-
-    // Background indexing
-    implementation(libs.androidx.work.runtime.ktx)
+    // Core
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.androidx.documentfile)
     implementation(libs.androidx.datastore.preferences)
 
     // Document content extraction

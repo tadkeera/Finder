@@ -39,8 +39,6 @@ import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.R
 import com.finder.smartfiles.data.AppContainer
 import com.finder.smartfiles.data.ThemeMode
-import com.finder.smartfiles.indexing.IndexingProgressTracker
-import com.finder.smartfiles.indexing.IndexingWorker
 import com.finder.smartfiles.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 
@@ -65,7 +63,6 @@ fun SettingsScreen(onOpenTrash: () -> Unit = {}) {
     val theme by vm.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
     val ocr by vm.ocrEnabled.collectAsState(initial = true)
     val onlineAi by vm.onlineAiEnabled.collectAsState(initial = false)
-    val progress by IndexingProgressTracker.state.collectAsState()
 
     var showAiDialog by remember { mutableStateOf(false) }
     if (showAiDialog) {
@@ -184,59 +181,6 @@ fun SettingsScreen(onOpenTrash: () -> Unit = {}) {
                                 if (enabled) showAiDialog = true else vm.setOnlineAi(false)
                             }
                         )
-                    }
-                }
-            }
-        }
-
-        // ---- Indexing ----
-        item { ModernSectionHeader(stringResource(R.string.settings_indexing)) }
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TintIconBox(Icons.Filled.Sync, Ui.teal, size = 40.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            if (progress.isRunning) stringResource(R.string.indexing_in_progress)
-                            else stringResource(R.string.settings_index_idle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (progress.isRunning) {
-                        LinearProgressIndicator(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp),
-                            color = Ui.violet
-                        )
-                    }
-                    Row(
-                        Modifier.padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GradientButton(
-                            text = stringResource(R.string.action_reindex),
-                            onClick = { IndexingWorker.enqueueNow(context, fullScan = true) },
-                            enabled = !progress.isRunning
-                        )
-                        OutlinedButton(
-                            onClick = { IndexingWorker.cancelAll(context) },
-                            enabled = progress.isRunning,
-                            shape = RoundedCornerShape(50)
-                        ) { Text(stringResource(R.string.action_cancel)) }
-                        OutlinedButton(
-                            onClick = { IndexingWorker.enqueueNow(context, fullScan = true, deepScan = true) },
-                            enabled = !progress.isRunning,
-                            shape = RoundedCornerShape(50)
-                        ) { Text(stringResource(R.string.action_deep_scan)) }
                     }
                 }
             }

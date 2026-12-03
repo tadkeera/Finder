@@ -35,6 +35,9 @@ class MainActivity : ComponentActivity() {
         requestStoragePermissions()
 
         val settings = (application as FinderApp).container.settings
+        if (!com.finder.smartfiles.core.util.StorageAccess.hasAllFilesAccess()) {
+            requestAllFilesAccess()
+        }
         setContent {
             val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
             FinderTheme(

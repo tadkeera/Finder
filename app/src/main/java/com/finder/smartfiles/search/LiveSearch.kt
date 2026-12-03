@@ -4,9 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import com.finder.smartfiles.core.util.FileClassifier
+import com.finder.smartfiles.core.util.StorageAccess
 import com.finder.smartfiles.core.util.TextNormalizer
-import com.finder.smartfiles.indexing.FileScanner
 import com.finder.smartfiles.indexing.extraction.ExtractionInput
 import com.finder.smartfiles.indexing.extraction.ExtractorRegistry
 import kotlinx.coroutines.Dispatchers
@@ -37,11 +36,10 @@ data class LiveHit(
  */
 class LiveSearch(private val context: Context) {
 
-    private val scanner = FileScanner(context)
     private val extractors = ExtractorRegistry(context)
 
     /** Instant name search straight from storage. */
-    suspend fun searchByName(query: String, limit: Int = 300): List<LiveHit> =
+    suspend fun searchByName(query: String, limit: Int = 1000): List<LiveHit> =
         withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext emptyList()
@@ -91,7 +89,7 @@ class LiveSearch(private val context: Context) {
             }
 
             // 2) Live filesystem walk for everything MediaStore may miss (needs all-files access).
-            if (scanner.hasAllFilesAccess()) {
+            if (StorageAccess.hasAllFilesAccess()) {
                 val root = Environment.getExternalStorageDirectory()
                 val stack = ArrayDeque<File>()
                 stack.addLast(root)
@@ -138,12 +136,12 @@ class LiveSearch(private val context: Context) {
     suspend fun searchContent(
         query: String,
         withOcr: Boolean,
-        maxDocs: Int = 120,
-        maxOcrImages: Int = 12
+        maxDocs: Int = 400,
+        maxOcrImages: Int = 60
     ): List<LiveHit> = withContext(Dispatchers.IO) {
         val tokens = TextNormalizer.tokenize(query)
         if (tokens.isEmpty()) return@withContext emptyList()
-        if (!scanner.hasAllFilesAccess() && !withOcr) return@withContext emptyList()
+        if (!StorageAccess.hasAllFilesAccess() && !withOcr) return@withContext emptyList()
 
         val hits = ArrayList<LiveHit>()
         var docsProcessed = 0
@@ -175,8 +173,11 @@ class LiveSearch(private val context: Context) {
             val text = result?.text ?: return
             val normalizedContent = TextNormalizer.normalize(text)
             val matched = tokens.count { normalizedContent.contains(it) }
-            if (matched > 0) {
-                val idx = normalizedContent.indexOf(tokens.first { normalizedContent.contains(it) })
+            val fullPhrase = TextNormalizer.normalize(query)
+            if (matched > 0 || (fullPhrase.length > 3 && normalizedContent.contains(fullPhrase))) {
+                val probe = tokens.firstOrNull { normalizedContent.contains(it) } ?: fullPhrase
+                val idx = normalizedContent.indexOf(probe).coerceAtLeast(0)
+                val phraseBonus = if (fullPhrase.length > 3 && normalizedContent.contains(fullPhrase)) 2.0 else 0.0
                 val snippetRaw = text.substring(
                     (idx - 40).coerceAtLeast(0),
                     (idx + 120).coerceAtMost(text.length)
@@ -190,7 +191,7 @@ class LiveSearch(private val context: Context) {
                     mimeType = mime,
                     isDirectory = false,
                     snippet = "…$snippetRaw…",
-                    score = matched.toDouble() / tokens.size
+                    score = matched.toDouble() / tokens.size + phraseBonus
                 )
             }
         }
@@ -230,13 +231,9 @@ class LiveSearch(private val context: Context) {
         }
     }
 
-    private fun guessMime(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-            ?: "application/octet-stream"
-    }
+    private fun guessMime(name: String): String = StorageAccess.guessMime(name)
 
     companion object {
-        private const val WALK_CAP = 60_000
+        private const val WALK_CAP = 120_000
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FINDER – Smart File Manager</string>
+    <string name="app_name">FINDER</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -88,7 +88,7 @@
     <string name="explorer_copy">Copy</string>
     <string name="explorer_paste">Paste here</string>
     <string name="explorer_delete">Delete</string>
-    <string name="explorer_delete_confirm">Move \"%s\" to the recycle bin? You can restore it later.</string>
+    <string name="explorer_delete_confirm">Delete \"%s\" permanently from the phone? This cannot be undone.</string>
     <string name="explorer_details">Details</string>
     <string name="explorer_details_path">Path</string>
     <string name="explorer_details_modified">Modified</string>
@@ -165,4 +165,8 @@
     <string name="home_trash_count">%d item(s) in the bin</string>
     <string name="settings_developer">Developed by:</string>
     <string name="developer_name">Tadkrah Software Solution</string>
+    <string name="chip_all">All</string>
+    <string name="chip_file_name">Name</string>
+    <string name="chip_content">Content</string>
+    <string name="search_category_all">All categories</string>
 </resources>

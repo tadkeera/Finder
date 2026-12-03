@@ -7,74 +7,22 @@ enum class FileCategory {
     PERSONAL, TECHNICAL, OTHER
 }
 
-/** One indexed file or directory. */
-data class FileEntry(
+/** Lightweight file/directory entry used across the UI (no database). */
+data class FileItem(
     val id: Long = 0,
     val path: String,
     val uri: String,
     val name: String,
-    val nameNormalized: String,
-    val extension: String,
-    val mimeType: String,
     val size: Long,
-    val dateAdded: Long,
     val dateModified: Long,
-    val parentPath: String,
-    val category: String,
-    val isDirectory: Boolean,
-    val contentIndexed: Boolean = false,
-    val contentHash: String? = null,
-    val mediaStoreId: Long? = null,
-    val lastSeenAt: Long = 0L
+    val mimeType: String,
+    val isDirectory: Boolean = false
 )
 
-/** Extracted, searchable text of one document (feeds FTS5 + TF-IDF). */
-data class DocumentContent(
-    val fileId: Long,
-    val content: String,
-    val truncated: Boolean,
-    val extractedAt: Long
-)
-
-/** (fileId, term, tf) rows powering the local semantic (TF-IDF) index. */
-data class ContentTerm(
-    val fileId: Long,
-    val term: String,
-    val tf: Int
-)
-
-/** Corpus-wide statistics for IDF computation. */
-data class CorpusStats(
-    val id: Int = 1,
-    val docCount: Int
-)
-
-/** Generic key/value state store (scan checkpoints, settings snapshots). */
-data class IndexState(
-    val key: String,
-    val value: String
-)
-
-/** Recently used search queries for suggestions. */
-data class RecentQuery(
-    val id: Long = 0,
-    val query: String,
-    val usedAt: Long
-)
-
-/** Which layers of the search engine to run. */
+/** Search scope selector. */
 enum class SearchScope { ALL, FILE_NAME, CONTENT }
 
-/** Immutable description of a search request. */
-data class SearchRequest(
-    val query: String,
-    val scope: SearchScope = SearchScope.ALL,
-    val category: FileCategory? = null,
-    val limit: Int = 50,
-    val offset: Int = 0
-)
-
-/** One ranked search hit, ready for UI display. */
+/** One search hit (name match and/or content/OCR snippet). */
 data class SearchResult(
     val fileId: Long,
     val name: String,
@@ -90,21 +38,9 @@ data class SearchResult(
     val uri: String
 )
 
-/** Paged search response. */
-data class SearchResponse(
-    val results: List<SearchResult>,
-    val totalMatched: Int,
-    val tookMs: Long
-)
-
-/** Live progress of a background indexing run. */
-data class IndexProgress(
-    val isRunning: Boolean = false,
-    val phase: String = "",
-    val filesScanned: Int = 0,
-    val filesIndexed: Int = 0,
-    val documentsParsed: Int = 0,
-    val totalFound: Int = 0,
-    val currentPath: String = "",
-    val errorCount: Int = 0
+/** Category counter row for dashboards. */
+data class CategoryCount(
+    val category: String,
+    val count: Int,
+    val totalSize: Long
 )

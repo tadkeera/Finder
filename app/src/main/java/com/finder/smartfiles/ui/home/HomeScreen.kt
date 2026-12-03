@@ -34,7 +34,7 @@ import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.MainActivity
 import com.finder.smartfiles.R
 import com.finder.smartfiles.core.util.Format
-import com.finder.smartfiles.data.db.CategoryCount
+import com.finder.smartfiles.data.model.CategoryCount
 import com.finder.smartfiles.ui.components.PermissionBanner
 import com.finder.smartfiles.ui.components.openFile
 import com.finder.smartfiles.ui.theme.FinderColors
@@ -60,7 +60,6 @@ fun HomeScreen(
         initializer { HomeViewModel(app) }
     })
     val state by vm.state.collectAsState()
-    val progress by vm.progress.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -355,47 +354,6 @@ fun HomeScreen(
                         )
                     }
                     Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        // ---- Index status (compact) ----
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Search,
-                            null,
-                            tint = FinderColors.violet,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (progress.isRunning) stringResource(R.string.indexing_in_progress)
-                            else stringResource(R.string.settings_index_idle),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (!progress.isRunning) {
-                            TextButton(onClick = { vm.reindex(full = true) }) {
-                                Text(stringResource(R.string.action_reindex))
-                            }
-                        }
-                    }
-                    if (progress.isRunning) {
-                        LinearProgressIndicator(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        )
-                    }
                 }
             }
         }

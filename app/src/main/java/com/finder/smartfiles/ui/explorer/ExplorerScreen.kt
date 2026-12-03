@@ -117,8 +117,11 @@ class ExplorerViewModel : ViewModel() {
     fun rename(target: File, newName: String) = op({ FileOps.rename(target, newName) },
         R.string.explorer_msg_renamed, R.string.explorer_msg_failed)
 
-    fun delete(context: android.content.Context, target: File) = op({ Trash.moveToTrash(context, target) },
-        R.string.explorer_msg_deleted, R.string.explorer_msg_failed)
+    fun delete(context: android.content.Context, target: File) = op({
+        com.finder.smartfiles.core.util.FileOps.delete(target)
+        com.finder.smartfiles.core.util.StorageAccess.notifyStorageChange(context, arrayOf(target.absolutePath))
+        true
+    }, R.string.explorer_msg_deleted, R.string.explorer_msg_failed)
 
     fun startMove(sources: List<File>, cut: Boolean) {
         _state.value = _state.value.copy(moveSession = MoveSession(sources, cut))

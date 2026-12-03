@@ -5,64 +5,56 @@ import androidx.lifecycle.viewModelScope
 import com.finder.smartfiles.core.util.FileClassifier
 import com.finder.smartfiles.data.AppContainer
 import com.finder.smartfiles.data.model.FileCategory
-import com.finder.smartfiles.data.model.SearchRequest
-import com.finder.smartfiles.data.model.SearchResponse
 import com.finder.smartfiles.data.model.SearchResult
 import com.finder.smartfiles.data.model.SearchScope
-import com.finder.smartfiles.search.LiveHit
-import com.finder.smartfiles.search.LiveSearch
-import com.finder.smartfiles.search.SearchEngine
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class SearchUiState(
     val query: String = "",
     val scope: SearchScope = SearchScope.ALL,
     val category: FileCategory? = null,
-    val response: SearchResponse? = null,
     val suggestions: List<String> = emptyList(),
     val searching: Boolean = false,
-    val loadedPages: Int = 1,
-    val liveResults: List<SearchResult> = emptyList(),
     val storageSearching: Boolean = false,
     val contentSearching: Boolean = false,
-    val ocrEnabled: Boolean = false
+    val ocrEnabled: Boolean = true,
+    val tookMs: Long = 0,
+    val liveResults: List<SearchResult> = emptyList(),
+    val error: String? = null
 ) {
-    /** Merged, de-duplicated display list: live storage hits + index hits. */
     val displayResults: List<SearchResult>
-        get() {
-            val byPath = LinkedHashMap<String, SearchResult>()
-            for (r in liveResults) byPath.putIfAbsent(r.path, r)
-            for (r in response?.results.orEmpty()) {
-                val existing = byPath[r.path]
-                if (existing == null) byPath[r.path] = r
-                else if (r.snippet.isNotBlank() && existing.snippet.isBlank()) {
-                    byPath[r.path] = existing.copy(snippet = r.snippet, score = maxOf(existing.score, r.score))
-                }
-            }
-            return byPath.values.sortedByDescending { it.score }
-        }
+        get() = if (category == null) liveResults
+        else liveResults.filter { it.category == category }
 }
 
-@OptIn(FlowPreview::class)
-class SearchViewModel(container: AppContainer) : ViewModel() {
-
-    private val engine: SearchEngine = container.searchEngine
-    private val liveSearch = container.liveSearch
+/**
+ * Pure LIVE search — file names + on-the-fly content extraction + OCR.
+ * No index, no database, no background work.
+ */
+class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _ui = MutableStateFlow(SearchUiState())
     val ui: StateFlow<SearchUiState> = _ui.asStateFlow()
 
     init {
         viewModelScope.launch {
-            _ui.map { it.query }
-                .debounce(250)
-                .distinctUntilChanged()
-                .collectLatest { q ->
-                    val s = if (q.length >= 2) engine.suggest(q) else emptyList()
-                    _ui.update { it.copy(suggestions = s) }
+            container.settings.ocrEnabled.collect { on ->
+                _ui.update { it.copy(ocrEnabled = on) }
+            }
+        }
+        viewModelScope.launch {
+            container.settings.recentQueries.collect { recents ->
+                _ui.update { state ->
+                    state.copy(suggestions = recents.filter {
+                        it.contains(state.query, true) && !it.equals(state.query, true)
+                    })
                 }
+            }
         }
     }
 
@@ -72,133 +64,93 @@ class SearchViewModel(container: AppContainer) : ViewModel() {
 
     fun setScope(scope: SearchScope) {
         _ui.update { it.copy(scope = scope) }
-        if (_ui.value.query.isNotBlank()) submit()
     }
 
     fun setCategory(category: FileCategory?) {
         _ui.update { it.copy(category = category) }
-        if (_ui.value.query.isNotBlank()) submit()
     }
 
     fun setOcr(enabled: Boolean) {
-        _ui.update { it.copy(ocrEnabled = enabled) }
-        if (_ui.value.query.isNotBlank()) submit()
-    }
-
-    /**
-     * Direct storage search first (instant, no index), then the local index
-     * (full-text/semantic snippets), then optional on-the-fly content + OCR.
-     */
-    fun submit() {
-        val current = _ui.value
-        if (current.query.isBlank()) return
-        viewModelScope.launch {
-            _ui.update {
-                it.copy(
-                    searching = true, storageSearching = true, contentSearching = false,
-                    suggestions = emptyList(), liveResults = emptyList(), response = null, loadedPages = 1
-                )
-            }
-            engine.recordQuery(current.query)
-
-            // ---- 1) DIRECT storage name search (MediaStore + live walk) ----
-            val liveHits = runCatching {
-                liveSearch.searchByName(current.query)
-            }.getOrDefault(emptyList())
-            _ui.update {
-                it.copy(
-                    liveResults = liveHits.map { hit -> hit.toResult() }.filterByCategory(current.category),
-                    storageSearching = false
-                )
-            }
-
-            // ---- 2) Local index (full-text + fuzzy + semantic snippets) ----
-            val response = runCatching {
-                engine.search(
-                    SearchRequest(
-                        query = current.query,
-                        scope = current.scope,
-                        category = current.category,
-                        limit = SearchViewModel.PAGE_SIZE,
-                        offset = 0
-                    )
-                )
-            }.getOrNull()
-
-            // ---- 3) On-the-fly content search straight from storage (+ OCR) ----
-            var liveContent: List<SearchResult> = emptyList()
-            if (current.scope != SearchScope.FILE_NAME) {
-                _ui.update { it.copy(contentSearching = true) }
-                liveContent = runCatching {
-                    liveSearch.searchContent(current.query, withOcr = current.ocrEnabled)
-                }.getOrDefault(emptyList()).map { it.toResult() }.filterByCategory(current.category)
-            }
-
-            _ui.update {
-                it.copy(
-                    response = response,
-                    liveResults = it.liveResults + liveContent,
-                    searching = false,
-                    contentSearching = false
-                )
-            }
-        }
-    }
-
-    /** Pagination for the index layer only. */
-    fun loadMore() {
-        val current = _ui.value
-        val response = current.response ?: return
-        if (response.results.size >= response.totalMatched) return
-        viewModelScope.launch {
-            _ui.update { it.copy(searching = true) }
-            val next = runCatching {
-                engine.search(
-                    SearchRequest(
-                        query = current.query,
-                        scope = current.scope,
-                        category = current.category,
-                        limit = PAGE_SIZE,
-                        offset = current.loadedPages * PAGE_SIZE
-                    )
-                )
-            }.getOrNull()
-            _ui.update {
-                it.copy(
-                    response = if (next != null) response.copy(results = response.results + next.results) else response,
-                    searching = false,
-                    loadedPages = it.loadedPages + 1
-                )
-            }
-        }
+        viewModelScope.launch { container.settings.setOcrEnabled(enabled) }
     }
 
     fun useSuggestion(s: String) {
-        _ui.update { it.copy(query = s, suggestions = emptyList()) }
+        _ui.update { it.copy(query = s) }
         submit()
     }
 
-    private fun LiveHit.toResult(): SearchResult = SearchResult(
-        fileId = path.hashCode().toLong(),
-        name = name,
-        extension = name.substringAfterLast('.', ""),
-        mimeType = mimeType,
-        size = size,
-        dateModified = dateModified,
-        snippet = snippet,
-        score = score,
-        path = path,
-        parentPath = java.io.File(path).parent ?: "",
-        category = runCatching {
-            FileClassifier.classify(name, mimeType, name.substringAfterLast('.', ""))
-        }.getOrDefault(FileCategory.OTHER),
-        uri = uri
-    )
+    fun submit() {
+        val q = _ui.value.query.trim()
+        if (q.isBlank()) return
+        val scope = _ui.value.scope
+        val withOcr = _ui.value.ocrEnabled
+        viewModelScope.launch {
+            val t0 = System.currentTimeMillis()
+            _ui.update {
+                it.copy(
+                    searching = true,
+                    storageSearching = scope != SearchScope.CONTENT,
+                    contentSearching = false,
+                    error = null
+                )
+            }
+            runCatching {
+                val nameHits =
+                    if (scope != SearchScope.CONTENT) container.liveSearch.searchByName(q)
+                    else emptyList()
+                _ui.update {
+                    it.copy(storageSearching = false, contentSearching = scope != SearchScope.FILE_NAME)
+                }
+                val contentHits =
+                    if (scope != SearchScope.FILE_NAME) container.liveSearch.searchContent(q, withOcr)
+                    else emptyList()
 
-    private fun List<SearchResult>.filterByCategory(category: FileCategory?): List<SearchResult> =
-        if (category == null) this else filter { it.category == category }
+                val merged = LinkedHashMap<String, SearchResult>()
+                for (hit in nameHits + contentHits) {
+                    val existing = merged[hit.path]
+                    if (existing == null || hit.score > existing.score) {
+                        merged[hit.path] = hit.toResult()
+                    }
+                }
+                val results = merged.values.sortedByDescending { it.score }
+                container.settings.addRecentQuery(q)
+                _ui.update {
+                    it.copy(
+                        searching = false,
+                        contentSearching = false,
+                        liveResults = results,
+                        tookMs = System.currentTimeMillis() - t0
+                    )
+                }
+            }.onFailure { e ->
+                _ui.update {
+                    it.copy(
+                        searching = false,
+                        storageSearching = false,
+                        contentSearching = false,
+                        error = e.message ?: "Search failed"
+                    )
+                }
+            }
+        }
+    }
 
-    companion object {
-        const val PAGE_SIZE = 50
+    private fun com.finder.smartfiles.search.LiveHit.toResult(): SearchResult {
+        val file = File(path)
+        val ext = name.substringAfterLast('.', "")
+        return SearchResult(
+            fileId = path.hashCode().toLong(),
+            name = name,
+            extension = ext,
+            mimeType = mimeType,
+            size = size,
+            dateModified = dateModified,
+            snippet = snippet,
+            score = score,
+            path = path,
+            parentPath = file.parent ?: "",
+            category = FileClassifier.classify(name, mimeType, ext),
+            uri = uri
+        )
     }
 }
