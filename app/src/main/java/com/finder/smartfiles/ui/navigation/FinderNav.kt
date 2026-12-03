@@ -30,6 +30,8 @@ import com.finder.smartfiles.R
 import com.finder.smartfiles.ui.analyzer.AnalyzerScreen
 import com.finder.smartfiles.ui.categories.CategoriesScreen
 import com.finder.smartfiles.ui.explorer.ExplorerScreen
+import com.finder.smartfiles.ui.viewer.ImageViewerScreen
+import com.finder.smartfiles.ui.trash.TrashScreen
 import com.finder.smartfiles.ui.home.HomeScreen
 import com.finder.smartfiles.ui.search.SearchScreen
 import com.finder.smartfiles.ui.settings.SettingsScreen
@@ -59,9 +61,14 @@ fun FinderNavHost() {
         navController.navigate("explorer?path=${Uri.encode(path)}")
     }
 
+    /** Open the in-app image viewer. */
+    fun openImageInApp(path: String) {
+        navController.navigate("viewer?path=${Uri.encode(path)}")
+    }
+
     Scaffold(
         bottomBar = {
-            if (currentRoute?.startsWith("explorer") != true) {
+            if (currentRoute?.startsWith("explorer") != true && currentRoute?.startsWith("viewer") != true) {
                 NavigationBar {
                     bottomBar.forEach { dest ->
                         NavigationBarItem(
@@ -90,21 +97,34 @@ fun FinderNavHost() {
                 HomeScreen(onOpenExplorer = { openFolderInApp("") })
             }
             composable(Destination.Search.route) {
-                SearchScreen(onOpenFolder = ::openFolderInApp)
+                SearchScreen(onOpenFolder = ::openFolderInApp, onOpenImage = ::openImageInApp)
             }
             composable(Destination.Categories.route) {
-                CategoriesScreen(onOpenFolder = ::openFolderInApp)
+                CategoriesScreen(onOpenFolder = ::openFolderInApp, onOpenImage = ::openImageInApp)
             }
             composable(Destination.Analyzer.route) { AnalyzerScreen() }
-            composable(Destination.Settings.route) { SettingsScreen() }
+            composable(Destination.Settings.route) { SettingsScreen(onOpenTrash = { navController.navigate("trash") }) }
             composable(
                 route = Destination.Explorer.route,
                 arguments = listOf(navArgument("path") { type = NavType.StringType; defaultValue = "" })
             ) { entry ->
                 ExplorerScreen(
                     initialPath = entry.arguments?.getString("path"),
+                    onBack = { navController.popBackStack() },
+                    onOpenImage = ::openImageInApp
+                )
+            }
+            composable(
+                route = "viewer?path={path}",
+                arguments = listOf(navArgument("path") { type = NavType.StringType; defaultValue = "" })
+            ) { entry ->
+                ImageViewerScreen(
+                    path = entry.arguments?.getString("path"),
                     onBack = { navController.popBackStack() }
                 )
+            }
+            composable("trash") {
+                TrashScreen(onBack = { navController.popBackStack() })
             }
         }
     }

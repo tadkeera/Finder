@@ -88,7 +88,7 @@
     <string name="explorer_copy">Copy</string>
     <string name="explorer_paste">Paste here</string>
     <string name="explorer_delete">Delete</string>
-    <string name="explorer_delete_confirm">Delete "%1$s" permanently? This cannot be undone.</string>
+    <string name="explorer_delete_confirm">Move \"%s\" to the recycle bin? You can restore it later.</string>
     <string name="explorer_details">Details</string>
     <string name="explorer_details_path">Path</string>
     <string name="explorer_details_modified">Modified</string>
@@ -142,4 +142,15 @@
     <string name="settings_index_idle">Index is up to date.</string>
     <string name="settings_about">About</string>
     <string name="settings_privacy_note">All indexing and search run locally on your device. FINDER never uploads your files.</string>
+    <string name="trash_title">Recycle bin</string>
+    <string name="trash_note">Deleted items are kept for 30 days, then removed automatically.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete_forever">Delete forever</string>
+    <string name="trash_empty">Empty bin</string>
+    <string name="trash_empty_confirm">This will permanently delete the selected items. This cannot be undone.</string>
+    <string name="trash_empty_state">The recycle bin is empty</string>
+    <string name="settings_maintenance">Maintenance</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_prev">Previous</string>
+    <string name="viewer_next">Next</string>
 </resources>

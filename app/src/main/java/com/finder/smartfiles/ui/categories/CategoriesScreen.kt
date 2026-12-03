@@ -70,17 +70,17 @@ class CategoriesViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Direct filesystem delete (with UI confirmation) + refresh the list. */
-    fun delete(file: FileEntity) {
+    /** Move to recycle bin (with UI confirmation) + refresh the list. */
+    fun delete(context: android.content.Context, file: FileEntity) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { FileOps.delete(File(file.path)) } }
+            withContext(Dispatchers.IO) { runCatching { com.finder.smartfiles.core.util.Trash.moveToTrash(context, File(file.path)) } }
             refresh()
         }
     }
 }
 
 @Composable
-fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}) {
+fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as FinderApp
     val vm: CategoriesViewModel = viewModel(factory = viewModelFactory {
@@ -98,7 +98,7 @@ fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}) {
             title = { Text(stringResource(R.string.explorer_delete)) },
             text = { Text(stringResource(R.string.explorer_delete_confirm, target.name)) },
             confirmButton = {
-                TextButton(onClick = { vm.delete(target); deleteFor = null }) {
+                TextButton(onClick = { vm.delete(context, target); deleteFor = null }) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
@@ -175,7 +175,8 @@ fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}) {
                         }
                     },
                     modifier = Modifier.clickable {
-                        openFile(context, file.uri, file.mimeType)
+                        if (file.mimeType.startsWith("image/")) onOpenImage(file.path)
+                        else openFile(context, file.uri, file.mimeType)
                     }
                 )
                 HorizontalDivider()
@@ -191,10 +192,14 @@ fun CategoriesScreen(onOpenFolder: (String) -> Unit = {}) {
             title = { Text(target.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column {
-                    TextButton(onClick = { menuFor = null; openFile(context, target.uri, target.mimeType) }) {
+                    TextButton(onClick = {
+                        menuFor = null
+                        if (target.mimeType.startsWith("image/")) onOpenImage(target.path)
+                        else openFile(context, target.uri, target.mimeType)
+                    }) {
                         Text(stringResource(R.string.action_open))
                     }
-                    TextButton(onClick = { menuFor = null; onOpenFolder(target.parentPath) }) {
+                    TextButton(onClick = { menuFor = null; onOpenFolder(target.path) }) {
                         Text(stringResource(R.string.explorer_open_folder))
                     }
                     TextButton(onClick = { deleteFor = target; menuFor = null }) {

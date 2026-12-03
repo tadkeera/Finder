@@ -1,7 +1,10 @@
 package com.finder.smartfiles.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +38,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenTrash: () -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as FinderApp
     val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
@@ -144,6 +147,18 @@ fun SettingsScreen() {
                     ) { Text(stringResource(R.string.action_deep_scan)) }
                 }
             }
+        }
+
+        item { SectionHeader(stringResource(R.string.settings_maintenance)) }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.trash_title)) },
+                supportingContent = { Text(stringResource(R.string.trash_note)) },
+                trailingContent = {
+                    Icon(Icons.Filled.Delete, contentDescription = null)
+                },
+                modifier = Modifier.clickable(onClick = onOpenTrash)
+            )
         }
 
         item { SectionHeader(stringResource(R.string.settings_about)) }

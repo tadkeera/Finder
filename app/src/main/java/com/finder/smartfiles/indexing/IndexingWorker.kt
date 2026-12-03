@@ -33,6 +33,11 @@ class IndexingWorker(appContext: Context, params: WorkerParameters) :
     override suspend fun doWork(): Result {
         val fullScan = inputData.getBoolean(KEY_FULL_SCAN, true)
         val deepScan = inputData.getBoolean(KEY_DEEP_SCAN, false)
+        // Hard guarantee: never index on low battery while unplugged.
+        val bm = applicationContext.getSystemService(android.os.BatteryManager::class.java)
+        val charging = bm?.isCharging == true
+        val capacity = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        if (capacity <= 15 && !charging) return Result.retry()
         return try {
             setForeground(createForegroundInfo())
             val app = applicationContext as FinderApp

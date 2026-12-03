@@ -88,7 +88,7 @@
     <string name="explorer_copy">نسخ</string>
     <string name="explorer_paste">لصق هنا</string>
     <string name="explorer_delete">حذف</string>
-    <string name="explorer_delete_confirm">حذف "%1$s" نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="explorer_delete_confirm">نقل \"%s\" إلى سلة المحذوفات؟ يمكنك استعادته لاحقاً.</string>
     <string name="explorer_details">التفاصيل</string>
     <string name="explorer_details_path">المسار</string>
     <string name="explorer_details_modified">آخر تعديل</string>
@@ -142,4 +142,15 @@
     <string name="settings_index_idle">الفهرس محدّث.</string>
     <string name="settings_about">حول التطبيق</string>
     <string name="settings_privacy_note">تتم كل الفهرسة والبحث محلياً على جهازك. لا يرفع FINDER ملفاتك أبداً.</string>
+    <string name="trash_title">سلة المحذوفات</string>
+    <string name="trash_note">تُحفظ العناصر المحذوفة لمدة 30 يوماً ثم تُحذف تلقائياً.</string>
+    <string name="trash_restore">استعادة</string>
+    <string name="trash_delete_forever">حذف نهائي</string>
+    <string name="trash_empty">إفراغ السلة</string>
+    <string name="trash_empty_confirm">سيؤدي هذا إلى حذف العناصر المحددة نهائياً. لا يمكن التراجع.</string>
+    <string name="trash_empty_state">سلة المحذوفات فارغة</string>
+    <string name="settings_maintenance">الصيانة</string>
+    <string name="viewer_share">مشاركة</string>
+    <string name="viewer_prev">السابق</string>
+    <string name="viewer_next">التالي</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.finder.smartfiles.R
 import com.finder.smartfiles.core.util.FileOps
+import com.finder.smartfiles.core.util.Trash
 import com.finder.smartfiles.core.util.Format
 import com.finder.smartfiles.core.util.MoveSession
 import com.finder.smartfiles.ui.components.PermissionBanner
@@ -85,7 +87,7 @@ class ExplorerViewModel : ViewModel() {
     fun rename(target: File, newName: String) = op({ FileOps.rename(target, newName) },
         R.string.explorer_msg_renamed, R.string.explorer_msg_failed)
 
-    fun delete(target: File) = op({ FileOps.delete(target) },
+    fun delete(context: android.content.Context, target: File) = op({ Trash.moveToTrash(context, target) },
         R.string.explorer_msg_deleted, R.string.explorer_msg_failed)
 
     fun startMove(sources: List<File>, cut: Boolean) {
@@ -121,7 +123,8 @@ private fun guessMime(name: String): String {
 @Composable
 fun ExplorerScreen(
     initialPath: String? = null,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onOpenImage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as com.finder.smartfiles.FinderApp
@@ -129,6 +132,9 @@ fun ExplorerScreen(
         initializer { ExplorerViewModel() }
     })
     val state by vm.state.collectAsState()
+    val listState = rememberLazyListState()
+    var focusTarget by remember { mutableStateOf(initialPath) }
+    var highlightPath by remember { mutableStateOf<String?>(null) }
 
     // Navigate directly to a requested folder (e.g. "Open folder" from search results).
     LaunchedEffect(initialPath) {
@@ -136,6 +142,19 @@ fun ExplorerScreen(
             val target = File(initialPath)
             val dir = if (target.isDirectory) target else target.parentFile
             if (dir != null && dir.exists()) vm.open(dir)
+        }
+    }
+
+    // Scroll to and highlight the exact file the user asked for.
+    LaunchedEffect(state.entries, focusTarget) {
+        val target = focusTarget ?: return@LaunchedEffect
+        val idx = state.entries.indexOfFirst { it.absolutePath == target }
+        if (idx >= 0) {
+            listState.animateScrollToItem(idx)
+            highlightPath = target
+            kotlinx.coroutines.delay(4000)
+            highlightPath = null
+            focusTarget = null
         }
     }
 
@@ -171,7 +190,7 @@ fun ExplorerScreen(
             title = { Text(stringResource(R.string.explorer_delete)) },
             text = { Text(stringResource(R.string.explorer_delete_confirm, target.name)) },
             confirmButton = {
-                TextButton(onClick = { vm.delete(target); deleteFor = null }) {
+                TextButton(onClick = { vm.delete(context, target); deleteFor = null }) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
@@ -285,7 +304,7 @@ fun ExplorerScreen(
             }
         }
 
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), state = listState) {
             items(state.entries, key = { it.absolutePath }) { entry ->
                 ListItem(
                     leadingContent = {
@@ -309,9 +328,18 @@ fun ExplorerScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.explorer_actions))
                         }
                     },
+                    colors = ListItemDefaults.colors(
+                        containerColor = if (entry.absolutePath == highlightPath)
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.surface
+                    ),
                     modifier = Modifier.clickable {
                         if (entry.isDirectory) vm.open(entry)
-                        else openFile(context, entry.absolutePath, guessMime(entry.name))
+                        else {
+                            val mime = guessMime(entry.name)
+                            if (mime.startsWith("image/")) onOpenImage(entry.absolutePath)
+                            else openFile(context, entry.absolutePath, mime)
+                        }
                     }
                 )
                 HorizontalDivider()
@@ -330,7 +358,9 @@ fun ExplorerScreen(
                     if (!target.isDirectory) {
                         TextButton(onClick = {
                             menuFor = null
-                            openFile(context, target.absolutePath, guessMime(target.name))
+                            val mime = guessMime(target.name)
+                            if (mime.startsWith("image/")) onOpenImage(target.absolutePath)
+                            else openFile(context, target.absolutePath, mime)
                         }) { Text(stringResource(R.string.action_open)) }
                     } else {
                         TextButton(onClick = { menuFor = null; vm.open(target) }) {

@@ -30,7 +30,7 @@ import com.finder.smartfiles.ui.components.openFile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(onOpenFolder: (String) -> Unit = {}) {
+fun SearchScreen(onOpenFolder: (String) -> Unit = {}, onOpenImage: (String) -> Unit = {}) {
     val context = LocalContext.current
     val app = context.applicationContext as FinderApp
     val vm: SearchViewModel = viewModel(factory = viewModelFactory {
@@ -195,8 +195,11 @@ fun SearchScreen(onOpenFolder: (String) -> Unit = {}) {
                     items(results, key = { it.path }) { result ->
                         SearchResultCard(
                             result = result,
-                            onOpen = { openFile(context, result.uri, result.mimeType) },
-                            onOpenFolder = { onOpenFolder(result.parentPath) }
+                            onOpen = {
+                                if (result.mimeType.startsWith("image/")) onOpenImage(result.path)
+                                else openFile(context, result.uri, result.mimeType)
+                            },
+                            onOpenFolder = { onOpenFolder(result.path) }
                         )
                     }
                     val response = state.response
