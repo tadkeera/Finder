@@ -3,10 +3,14 @@ package com.finder.smartfiles.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.finder.smartfiles.core.util.FileClassifier
+import com.finder.smartfiles.core.util.SnapEntry
+import com.finder.smartfiles.core.util.StorageSnapshot
 import com.finder.smartfiles.data.AppContainer
 import com.finder.smartfiles.data.model.FileCategory
 import com.finder.smartfiles.data.model.SearchResult
 import com.finder.smartfiles.data.model.SearchScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,13 +37,19 @@ data class SearchUiState(
 }
 
 /**
- * Pure LIVE search — file names + on-the-fly content extraction + OCR.
- * No index, no database, no background work.
+ * INSTANT live search: name hits come from the in-memory snapshot as you
+ * type (debounced, milliseconds). Content/OCR search runs on submit and
+ * merges into the same list. No database, no re-scans per keystroke.
  */
 class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _ui = MutableStateFlow(SearchUiState())
     val ui: StateFlow<SearchUiState> = _ui.asStateFlow()
+
+    private var nameHits: List<SearchResult> = emptyList()
+    private var contentHits: List<SearchResult> = emptyList()
+    private var debounceJob: Job? = null
+    private var contentJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -60,6 +70,30 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onQueryChange(q: String) {
         _ui.update { it.copy(query = q) }
+        debounceJob?.cancel()
+        contentHits = emptyList()
+        if (q.trim().length < 2) {
+            nameHits = emptyList()
+            _ui.update { it.copy(liveResults = emptyList(), storageSearching = false) }
+            return
+        }
+        debounceJob = viewModelScope.launch {
+            delay(250) // debounce typing
+            _ui.update { it.copy(storageSearching = true) }
+            val t0 = System.currentTimeMillis()
+            val entries = StorageSnapshot.awaitReady()
+            nameHits = when (_ui.value.scope) {
+                SearchScope.CONTENT -> emptyList()
+                else -> StorageSnapshot.searchNames(q).map { it.toResult() }
+            }
+            _ui.update {
+                it.copy(
+                    storageSearching = false,
+                    liveResults = nameHits,
+                    tookMs = System.currentTimeMillis() - t0
+                )
+            }
+        }
     }
 
     fun setScope(scope: SearchScope) {
@@ -79,46 +113,47 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         submit()
     }
 
+    /** Search button: instant name hits + full content/OCR search merged in. */
     fun submit() {
         val q = _ui.value.query.trim()
         if (q.isBlank()) return
         val scope = _ui.value.scope
         val withOcr = _ui.value.ocrEnabled
+        contentJob?.cancel()
+        debounceJob?.cancel()
         viewModelScope.launch {
             val t0 = System.currentTimeMillis()
-            _ui.update {
-                it.copy(
-                    searching = true,
-                    storageSearching = scope != SearchScope.CONTENT,
-                    contentSearching = false,
-                    error = null
-                )
-            }
+            _ui.update { it.copy(searching = true, storageSearching = true, contentSearching = false, error = null) }
             runCatching {
-                val nameHits =
-                    if (scope != SearchScope.CONTENT) container.liveSearch.searchByName(q)
-                    else emptyList()
+                // 1) Name hits — instant from the snapshot.
+                val entries = StorageSnapshot.awaitReady()
+                nameHits = if (scope != SearchScope.CONTENT) {
+                    StorageSnapshot.searchNames(q).map { it.toResult() }
+                } else emptyList()
+                contentHits = emptyList()
                 _ui.update {
-                    it.copy(storageSearching = false, contentSearching = scope != SearchScope.FILE_NAME)
+                    it.copy(storageSearching = false, contentSearching = scope != SearchScope.FILE_NAME, liveResults = nameHits)
                 }
-                val contentHits =
-                    if (scope != SearchScope.FILE_NAME) container.liveSearch.searchContent(q, withOcr)
-                    else emptyList()
 
-                val merged = LinkedHashMap<String, SearchResult>()
-                for (hit in nameHits + contentHits) {
-                    val existing = merged[hit.path]
-                    if (existing == null || hit.score > existing.score) {
-                        merged[hit.path] = hit.toResult()
+                // 2) Content + OCR — on demand, results merged as they finish.
+                if (scope != SearchScope.FILE_NAME) {
+                    val hits = container.liveSearch.searchContent(q, withOcr)
+                    contentHits = hits.map { ch ->
+                        val existing = nameHits.firstOrNull { it.path == ch.path }
+                        if (existing != null && existing.score >= ch.score) existing else ch.toResult()
                     }
                 }
-                val results = merged.values.sortedByDescending { it.score }
+                val merged = LinkedHashMap<String, SearchResult>()
+                for (r in nameHits + contentHits) {
+                    val prev = merged[r.path]
+                    if (prev == null || r.score > prev.score) merged[r.path] = r
+                }
                 container.settings.addRecentQuery(q)
                 _ui.update {
                     it.copy(
                         searching = false,
                         contentSearching = false,
-                        liveResults = results,
+                        liveResults = merged.values.sortedByDescending { it.score },
                         tookMs = System.currentTimeMillis() - t0
                     )
                 }
@@ -133,6 +168,25 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+    }
+
+    private fun SnapEntry.toResult(): SearchResult {
+        val file = File(path)
+        val ext = name.substringAfterLast('.', "")
+        return SearchResult(
+            fileId = path.hashCode().toLong(),
+            name = name,
+            extension = ext,
+            mimeType = mimeType,
+            size = size,
+            dateModified = dateModified,
+            snippet = "",
+            score = 1.0,
+            path = path,
+            parentPath = file.parent ?: "",
+            category = category,
+            uri = android.net.Uri.fromFile(file).toString()
+        )
     }
 
     private fun com.finder.smartfiles.search.LiveHit.toResult(): SearchResult {

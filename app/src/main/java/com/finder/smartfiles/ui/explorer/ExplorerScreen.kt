@@ -119,6 +119,7 @@ class ExplorerViewModel : ViewModel() {
 
     fun delete(context: android.content.Context, target: File) = op({
         com.finder.smartfiles.core.util.FileOps.delete(target)
+        com.finder.smartfiles.core.util.StorageSnapshot.remove(target.absolutePath)
         com.finder.smartfiles.core.util.StorageAccess.notifyStorageChange(context, arrayOf(target.absolutePath))
         true
     }, R.string.explorer_msg_deleted, R.string.explorer_msg_failed)

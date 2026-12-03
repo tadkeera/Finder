@@ -48,6 +48,7 @@ import com.finder.smartfiles.core.util.FileOps
 import com.finder.smartfiles.core.util.Format
 import com.finder.smartfiles.core.util.FileClassifier
 import com.finder.smartfiles.core.util.StorageAccess
+import com.finder.smartfiles.core.util.StorageSnapshot
 import com.finder.smartfiles.data.model.CategoryCount
 import com.finder.smartfiles.data.model.FileItem
 import com.finder.smartfiles.data.model.FileCategory
@@ -67,7 +68,7 @@ data class CategoriesUiState(
     val files: List<FileItem> = emptyList()
 )
 
-/** Category browsing via DIRECT filesystem walk — file-manager style, no MediaStore. */
+/** Category browsing from the shared in-memory snapshot — instant, no re-scans. */
 class CategoriesViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(CategoriesUiState())
@@ -77,59 +78,46 @@ class CategoriesViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    private fun classify(f: File): FileCategory = FileClassifier.classify(
-        f.name, StorageAccess.guessMime(f.name), f.name.substringAfterLast('.', "")
-    )
-
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
-            val countMap = HashMap<FileCategory, Pair<Int, Long>>()
-            runCatching {
-                StorageAccess.walkStorage { f ->
-                    val cat = classify(f)
-                    val cur = countMap[cat] ?: Pair(0, 0L)
-                    countMap[cat] = Pair(cur.first + 1, cur.second + f.length())
-                }
-            }
-            _ui.value = _ui.value.copy(
-                counts = FileCategory.entries.map { cat ->
-                    val (c, sz) = countMap[cat] ?: Pair(0, 0L)
-                    CategoryCount(cat.name, c, sz)
-                }
-            )
+            StorageSnapshot.awaitReady()
+            _ui.value = _ui.value.copy(counts = StorageSnapshot.counts())
         }
     }
 
     fun clearSelection() {
         _ui.value = _ui.value.copy(selected = null, files = emptyList())
-        refresh()
     }
 
     fun select(category: FileCategory) {
         viewModelScope.launch(Dispatchers.IO) {
-            val files = ArrayList<FileItem>()
-            runCatching {
-                StorageAccess.walkStorage { f ->
-                    if (classify(f) == category) files.add(StorageAccess.toItem(f))
+            val files = StorageSnapshot.awaitReady() // ensure ready; filtering is instant
+            val list = StorageSnapshot.byCategory(category)
+                .map {
+                    FileItem(
+                        path = it.path,
+                        uri = android.net.Uri.fromFile(File(it.path)).toString(),
+                        name = it.name,
+                        size = it.size,
+                        dateModified = it.dateModified,
+                        mimeType = it.mimeType
+                    )
                 }
-            }
-            _ui.value = _ui.value.copy(
-                selected = category,
-                files = files.sortedByDescending { it.dateModified }.take(500)
-            )
+            _ui.value = _ui.value.copy(selected = category, files = list)
         }
     }
 
-    /** Permanent delete from phone storage + MediaStore cleanup. */
+    /** Permanent delete from phone storage + snapshot + MediaStore cleanup. */
     fun delete(context: android.content.Context, file: FileItem) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 runCatching {
                     FileOps.delete(File(file.path))
+                    StorageSnapshot.remove(file.path)
                     StorageAccess.notifyStorageChange(context, arrayOf(file.path))
                 }
             }
-            _ui.value.selected?.let { select(it) }
+            _ui.value = _ui.value.copy(files = _ui.value.files.filterNot { it.path == file.path })
             refresh()
         }
     }

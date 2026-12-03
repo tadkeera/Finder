@@ -5,16 +5,15 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.finder.smartfiles.core.util.FileClassifier
+import com.finder.smartfiles.core.util.SnapState
 import com.finder.smartfiles.core.util.StorageAccess
+import com.finder.smartfiles.core.util.StorageSnapshot
 import com.finder.smartfiles.core.util.Trash
 import com.finder.smartfiles.data.model.CategoryCount
-import com.finder.smartfiles.data.model.FileCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.io.File
 
 data class RecentFile(
     val name: String,
@@ -36,8 +35,8 @@ data class HomeUiState(
 )
 
 /**
- * Home stats via DIRECT filesystem walk (file-manager style) + StatFs.
- * Works with All-Files access alone — no MediaStore, no index.
+ * Home stats from the shared in-memory snapshot — instant after the single
+ * startup scan. StatFs + snapshot only; zero re-scans, zero background work.
  */
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -58,36 +57,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 Triple(total, total - free, free)
             }.getOrDefault(Triple(0L, 0L, 0L))
 
-            val countMap = HashMap<FileCategory, Pair<Int, Long>>()
-            val allFiles = ArrayList<RecentFile>()
+            val entries = StorageSnapshot.awaitReady()
 
-            runCatching {
-                StorageAccess.walkStorage { f ->
-                    val cat = FileClassifier.classify(
-                        f.name,
-                        StorageAccess.guessMime(f.name),
-                        f.name.substringAfterLast('.', "")
-                    )
-                    val cur = countMap[cat] ?: Pair(0, 0L)
-                    countMap[cat] = Pair(cur.first + 1, cur.second + f.length())
-                    allFiles.add(
-                        RecentFile(
-                            name = f.name,
-                            path = f.absolutePath,
-                            uri = android.net.Uri.fromFile(f).toString(),
-                            mimeType = StorageAccess.guessMime(f.name),
-                            size = f.length(),
-                            dateModified = f.lastModified()
-                        )
+            val categories = StorageSnapshot.counts()
+            val recent = entries
+                .sortedByDescending { it.dateModified }
+                .take(8)
+                .map {
+                    RecentFile(
+                        name = it.name,
+                        path = it.path,
+                        uri = android.net.Uri.fromFile(java.io.File(it.path)).toString(),
+                        mimeType = it.mimeType,
+                        size = it.size,
+                        dateModified = it.dateModified
                     )
                 }
-            }
-
-            val categories = FileCategory.entries.map { cat ->
-                val (c, s) = countMap[cat] ?: Pair(0, 0L)
-                CategoryCount(cat.name, c, s)
-            }
-            val recent = allFiles.sortedByDescending { it.dateModified }.take(8)
             val trashCount = runCatching { Trash.list(getApplication()).size }.getOrDefault(0)
 
             _state.value = HomeUiState(
@@ -99,6 +84,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 trashCount = trashCount,
                 loading = false
             )
+        }
+    }
+
+    /** Force a fresh single scan (pull-to-refresh style). */
+    fun rescan() {
+        viewModelScope.launch(Dispatchers.IO) {
+            StorageSnapshot.invalidate()
+            refresh()
         }
     }
 }
