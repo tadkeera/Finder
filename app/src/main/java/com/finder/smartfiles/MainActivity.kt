@@ -48,8 +48,10 @@ class MainActivity : ComponentActivity() {
                 }
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        FinderNavHost()
+                    com.finder.smartfiles.ui.components.StorageGate {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            FinderNavHost()
+                        }
                     }
                 }
             }

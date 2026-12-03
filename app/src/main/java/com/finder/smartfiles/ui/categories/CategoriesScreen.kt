@@ -46,6 +46,7 @@ import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.R
 import com.finder.smartfiles.core.util.FileOps
 import com.finder.smartfiles.core.util.Format
+import com.finder.smartfiles.core.util.FileClassifier
 import com.finder.smartfiles.core.util.StorageAccess
 import com.finder.smartfiles.data.model.CategoryCount
 import com.finder.smartfiles.data.model.FileItem
@@ -66,7 +67,7 @@ data class CategoriesUiState(
     val files: List<FileItem> = emptyList()
 )
 
-/** Category browsing straight from MediaStore — no app-side index. */
+/** Category browsing via DIRECT filesystem walk — file-manager style, no MediaStore. */
 class CategoriesViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(CategoriesUiState())
@@ -76,58 +77,28 @@ class CategoriesViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    private fun selectionFor(category: FileCategory): String = when (category) {
-        FileCategory.IMAGE -> "mime_type LIKE 'image/%'"
-        FileCategory.VIDEO -> "mime_type LIKE 'video/%'"
-        FileCategory.AUDIO -> "mime_type LIKE 'audio/%'"
-        FileCategory.PDF -> "mime_type = 'application/pdf'"
-        FileCategory.WORD -> "mime_type LIKE '%wordprocessingml%' OR mime_type = 'application/msword'"
-        FileCategory.EXCEL -> "mime_type LIKE '%spreadsheetml%' OR mime_type = 'application/vnd.ms-excel'"
-        FileCategory.POWERPOINT -> "mime_type LIKE '%presentationml%' OR mime_type = 'application/vnd.ms-powerpoint'"
-        FileCategory.TEXT -> "mime_type LIKE 'text/%'"
-        FileCategory.ARCHIVE -> "mime_type LIKE '%zip%' OR mime_type LIKE '%rar%' OR mime_type LIKE '%compressed%'"
-        FileCategory.APK -> "mime_type = 'application/vnd.android.package-archive'"
-        else -> "mime_type NOT LIKE 'image/%' AND mime_type NOT LIKE 'video/%' AND mime_type NOT LIKE 'audio/%' " +
-            "AND mime_type NOT LIKE 'text/%' AND mime_type NOT LIKE '%word%' AND mime_type NOT LIKE '%sheet%' " +
-            "AND mime_type NOT LIKE '%excel%' AND mime_type NOT LIKE '%presentation%' AND mime_type NOT LIKE '%powerpoint%' " +
-            "AND mime_type NOT LIKE '%zip%' AND mime_type NOT LIKE '%rar%' AND mime_type NOT LIKE '%compressed%' " +
-            "AND mime_type NOT LIKE '%pdf%' AND mime_type NOT LIKE '%apk%'"
-    }
+    private fun classify(f: File): FileCategory = FileClassifier.classify(
+        f.name, StorageAccess.guessMime(f.name), f.name.substringAfterLast('.', "")
+    )
 
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
-            val buckets = listOf(
-                FileCategory.IMAGE, FileCategory.VIDEO, FileCategory.AUDIO, FileCategory.PDF,
-                FileCategory.WORD, FileCategory.EXCEL, FileCategory.POWERPOINT,
-                FileCategory.TEXT, FileCategory.ARCHIVE, FileCategory.APK
-            )
-            val counts = buckets.map { cat ->
-                val (c, size) = queryAgg(selectionFor(cat))
-                CategoryCount(cat.name, c, size)
+            val countMap = HashMap<FileCategory, Pair<Int, Long>>()
+            runCatching {
+                StorageAccess.walkStorage { f ->
+                    val cat = classify(f)
+                    val cur = countMap[cat] ?: Pair(0, 0L)
+                    countMap[cat] = Pair(cur.first + 1, cur.second + f.length())
+                }
             }
-            val other = queryAgg(selectionFor(FileCategory.OTHER))
             _ui.value = _ui.value.copy(
-                counts = counts + CategoryCount(FileCategory.OTHER.name, other.first, other.second)
+                counts = FileCategory.entries.map { cat ->
+                    val (c, sz) = countMap[cat] ?: Pair(0, 0L)
+                    CategoryCount(cat.name, c, sz)
+                }
             )
         }
     }
-
-    private fun queryAgg(selection: String): Pair<Int, Long> = runCatching {
-        var count = 0
-        var size = 0L
-        getApplication<Application>().contentResolver.query(
-            MediaStore.Files.getContentUri("external"),
-            arrayOf(MediaStore.Files.FileColumns.SIZE),
-            selection, null, null
-        )?.use { c ->
-            val sizeCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
-            while (c.moveToNext()) {
-                count++
-                size += c.getLong(sizeCol)
-            }
-        }
-        Pair(count, size)
-    }.getOrDefault(Pair(0, 0L))
 
     fun clearSelection() {
         _ui.value = _ui.value.copy(selected = null, files = emptyList())
@@ -136,49 +107,18 @@ class CategoriesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun select(category: FileCategory) {
         viewModelScope.launch(Dispatchers.IO) {
-            val files = queryFiles(category)
-            _ui.value = _ui.value.copy(selected = category, files = files)
+            val files = ArrayList<FileItem>()
+            runCatching {
+                StorageAccess.walkStorage { f ->
+                    if (classify(f) == category) files.add(StorageAccess.toItem(f))
+                }
+            }
+            _ui.value = _ui.value.copy(
+                selected = category,
+                files = files.sortedByDescending { it.dateModified }.take(500)
+            )
         }
     }
-
-    private fun queryFiles(category: FileCategory): List<FileItem> = runCatching {
-        val out = ArrayList<FileItem>()
-        getApplication<Application>().contentResolver.query(
-            MediaStore.Files.getContentUri("external"),
-            arrayOf(
-                MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DATA,
-                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                MediaStore.Files.FileColumns.SIZE,
-                MediaStore.Files.FileColumns.DATE_MODIFIED,
-                MediaStore.Files.FileColumns.MIME_TYPE
-            ),
-            selectionFor(category), null,
-            MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC LIMIT 500"
-        )?.use { c ->
-            val idCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-            val dataCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
-            val nameCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
-            val sizeCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
-            val dateCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
-            val mimeCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-            while (c.moveToNext()) {
-                val path = c.getString(dataCol) ?: continue
-                out += FileItem(
-                    id = c.getLong(idCol),
-                    path = path,
-                    uri = android.content.ContentUris.withAppendedId(
-                        MediaStore.Files.getContentUri("external"), c.getLong(idCol)
-                    ).toString(),
-                    name = c.getString(nameCol) ?: path.substringAfterLast('/'),
-                    size = c.getLong(sizeCol),
-                    dateModified = c.getLong(dateCol) * 1000,
-                    mimeType = c.getString(mimeCol) ?: "application/octet-stream"
-                )
-            }
-        }
-        out
-    }.getOrDefault(emptyList())
 
     /** Permanent delete from phone storage + MediaStore cleanup. */
     fun delete(context: android.content.Context, file: FileItem) {

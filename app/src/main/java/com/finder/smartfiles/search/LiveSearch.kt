@@ -88,8 +88,8 @@ class LiveSearch(private val context: Context) {
                 }
             }
 
-            // 2) Live filesystem walk for everything MediaStore may miss (needs all-files access).
-            if (StorageAccess.hasAllFilesAccess()) {
+            // 2) Filesystem walk — the file-manager path; covers EVERY file on the phone.
+            runCatching {
                 val root = Environment.getExternalStorageDirectory()
                 val stack = ArrayDeque<File>()
                 stack.addLast(root)

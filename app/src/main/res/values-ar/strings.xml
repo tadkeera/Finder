@@ -169,4 +169,7 @@
     <string name="chip_file_name">الاسم</string>
     <string name="chip_content">المحتوى</string>
     <string name="search_category_all">كل الفئات</string>
+    <string name="gate_title">مطلوب إذن الوصول للملفات</string>
+    <string name="gate_body">يحتاج FINDER إلى صلاحية الوصول الكامل للملفات ليعمل كمدير ملفات حقيقي: البحث داخل الملفات والتصنيفات والتحليل. بدونها يخفي أندرويد الملفات عن التطبيق. اضغط الزر ثم اختر «السماح بالوصول إلى جميع الملفات».</string>
+    <string name="gate_button">منح صلاحية الوصول الكامل</string>
 </resources>

@@ -169,4 +169,7 @@
     <string name="chip_file_name">Name</string>
     <string name="chip_content">Content</string>
     <string name="search_category_all">All categories</string>
+    <string name="gate_title">Storage access needed</string>
+    <string name="gate_body">FINDER needs full access to all files to work as a real file manager: searching inside files, categories and analysis. Without it Android hides every file from the app. Tap the button, then choose "Allow access to all files".</string>
+    <string name="gate_button">Grant full file access</string>
 </resources>

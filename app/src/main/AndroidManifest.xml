@@ -16,9 +16,13 @@
         tools:ignore="ScopedStorage" />
     <!-- Background indexing -->
     <!-- Optional online AI features (off by default) -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:requestLegacyExternalStorage="true"
         android:name=".FinderApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
