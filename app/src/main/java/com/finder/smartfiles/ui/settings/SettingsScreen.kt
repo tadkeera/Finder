@@ -18,6 +18,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.finder.smartfiles.BuildConfig
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.*
+import com.finder.smartfiles.ui.components.GradientButton
+import com.finder.smartfiles.ui.components.ModernSectionHeader
+import com.finder.smartfiles.ui.components.TintIconBox
+import com.finder.smartfiles.ui.components.catColor
+import com.finder.smartfiles.ui.components.catIcon
+import com.finder.smartfiles.ui.components.mimeColor
+import com.finder.smartfiles.ui.components.mimeIcon
+import com.finder.smartfiles.ui.components.Ui
 import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.R
 import com.finder.smartfiles.data.AppContainer
@@ -70,137 +87,245 @@ fun SettingsScreen(onOpenTrash: () -> Unit = {}) {
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item { SectionHeader(stringResource(R.string.settings_appearance)) }
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         item {
-            Row(
-                Modifier
+            Text(
+                stringResource(R.string.nav_settings),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+        }
+
+        // ---- Appearance: segmented pills ----
+        item { ModernSectionHeader(stringResource(R.string.settings_appearance)) }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = theme == mode,
-                        onClick = { vm.setTheme(mode) },
-                        label = {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        val selected = theme == mode
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) Ui.violet else Ui.lavender)
+                                .clickable { vm.setTheme(mode) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 when (mode) {
                                     ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
                                     ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
                                     ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-                                }
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    )
-                }
-            }
-        }
-
-        item { SectionHeader(stringResource(R.string.settings_ai_privacy)) }
-        item {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_ocr)) },
-                supportingContent = { Text(stringResource(R.string.settings_ocr_hint)) },
-                trailingContent = {
-                    Switch(checked = ocr, onCheckedChange = vm::setOcr)
-                }
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_online_ai)) },
-                supportingContent = { Text(stringResource(R.string.settings_online_ai_hint)) },
-                trailingContent = {
-                    Switch(
-                        checked = onlineAi,
-                        onCheckedChange = { enabled ->
-                            if (enabled) showAiDialog = true else vm.setOnlineAi(false)
-                        }
-                    )
-                }
-            )
-        }
-
-        item { SectionHeader(stringResource(R.string.settings_indexing)) }
-        item {
-            Card(Modifier.fillMaxWidth().padding(12.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(
-                        if (progress.isRunning) stringResource(R.string.indexing_in_progress)
-                        else stringResource(R.string.settings_index_idle),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Button(
-                            onClick = { IndexingWorker.enqueueNow(context, fullScan = true) },
-                            enabled = !progress.isRunning
-                        ) { Text(stringResource(R.string.action_reindex)) }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(
-                            onClick = { IndexingWorker.cancelAll(context) },
-                            enabled = progress.isRunning
-                        ) { Text(stringResource(R.string.action_cancel)) }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { IndexingWorker.enqueueNow(context, fullScan = true, deepScan = true) },
-                        enabled = !progress.isRunning
-                    ) { Text(stringResource(R.string.action_deep_scan)) }
                 }
             }
         }
 
-        item { SectionHeader(stringResource(R.string.settings_maintenance)) }
+        // ---- Search & AI ----
+        item { ModernSectionHeader(stringResource(R.string.settings_ai_privacy)) }
         item {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.trash_title)) },
-                supportingContent = { Text(stringResource(R.string.trash_note)) },
-                trailingContent = {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
-                },
-                modifier = Modifier.clickable(onClick = onOpenTrash)
-            )
-        }
-
-        item { SectionHeader(stringResource(R.string.settings_about)) }
-        item {
-            // Developer — tapping the name opens the company link.
-            val context = androidx.compose.ui.platform.LocalContext.current
-            ListItem(
-                headlineContent = {
-                    Text(stringResource(R.string.settings_developer))
-                },
-                supportingContent = {
-                    Text(
-                        stringResource(R.string.developer_name),
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                    )
-                },
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse("https://link.gettap.co/tadkrah")
-                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(Modifier.padding(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(10.dp)
+                    ) {
+                        TintIconBox(Icons.Filled.DocumentScanner, Ui.violet, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_ocr), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.settings_ocr_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = ocr, onCheckedChange = vm::setOcr)
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(10.dp)
+                    ) {
+                        TintIconBox(Icons.Filled.AutoAwesome, Ui.blue, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_online_ai), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.settings_online_ai_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = onlineAi,
+                            onCheckedChange = { enabled ->
+                                if (enabled) showAiDialog = true else vm.setOnlineAi(false)
+                            }
                         )
                     }
                 }
-            )
+            }
         }
+
+        // ---- Indexing ----
+        item { ModernSectionHeader(stringResource(R.string.settings_indexing)) }
         item {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.app_name)) },
-                supportingContent = {
-                    Text("v${BuildConfig.VERSION_NAME} · com.finder.smartfiles")
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TintIconBox(Icons.Filled.Sync, Ui.teal, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            if (progress.isRunning) stringResource(R.string.indexing_in_progress)
+                            else stringResource(R.string.settings_index_idle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (progress.isRunning) {
+                        LinearProgressIndicator(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            color = Ui.violet
+                        )
+                    }
+                    Row(
+                        Modifier.padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GradientButton(
+                            text = stringResource(R.string.action_reindex),
+                            onClick = { IndexingWorker.enqueueNow(context, fullScan = true) },
+                            enabled = !progress.isRunning
+                        )
+                        OutlinedButton(
+                            onClick = { IndexingWorker.cancelAll(context) },
+                            enabled = progress.isRunning,
+                            shape = RoundedCornerShape(50)
+                        ) { Text(stringResource(R.string.action_cancel)) }
+                        OutlinedButton(
+                            onClick = { IndexingWorker.enqueueNow(context, fullScan = true, deepScan = true) },
+                            enabled = !progress.isRunning,
+                            shape = RoundedCornerShape(50)
+                        ) { Text(stringResource(R.string.action_deep_scan)) }
+                    }
                 }
-            )
-            Text(
-                stringResource(R.string.settings_privacy_note),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(16.dp)
-            )
-            Spacer(Modifier.height(24.dp))
+            }
         }
+
+        // ---- Maintenance: recycle bin ----
+        item { ModernSectionHeader(stringResource(R.string.settings_maintenance)) }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clickable(onClick = onOpenTrash)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    TintIconBox(Icons.Filled.Delete, Ui.pink, size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.trash_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.trash_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        // ---- About + developer ----
+        item { ModernSectionHeader(stringResource(R.string.settings_about)) }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(Modifier.padding(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                        TintIconBox(Icons.Filled.FolderOpen, Ui.violet, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text("v${BuildConfig.VERSION_NAME} · com.finder.smartfiles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse("https://link.gettap.co/tadkrah")
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                            .padding(10.dp)
+                    ) {
+                        TintIconBox(Icons.Filled.Code, Ui.blue, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_developer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.developer_name),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Icon(Icons.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        stringResource(R.string.settings_privacy_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }

@@ -23,6 +23,23 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.*
+import com.finder.smartfiles.ui.components.GradientButton
+import com.finder.smartfiles.ui.components.ModernSectionHeader
+import com.finder.smartfiles.ui.components.TintIconBox
+import com.finder.smartfiles.ui.components.catColor
+import com.finder.smartfiles.ui.components.catIcon
+import com.finder.smartfiles.ui.components.mimeColor
+import com.finder.smartfiles.ui.components.mimeIcon
+import com.finder.smartfiles.ui.components.Ui
 import com.finder.smartfiles.FinderApp
 import com.finder.smartfiles.R
 import com.finder.smartfiles.core.util.FileOps
@@ -63,6 +80,11 @@ class CategoriesViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun clearSelection() {
+        _ui.value = _ui.value.copy(selected = null, files = emptyList())
+        refresh()
+    }
+
     fun select(category: FileCategory) {
         viewModelScope.launch {
             val files = db.fileDao().byCategory(category.name, limit = 1000)
@@ -90,6 +112,11 @@ fun CategoriesScreen(
     val vm: CategoriesViewModel = viewModel(factory = viewModelFactory {
         initializer { CategoriesViewModel(app.container) }
     })
+    val state by vm.ui.collectAsState()
+    var filter by remember { mutableStateOf("") }
+    var menuFor by remember { mutableStateOf<FileEntity?>(null) }
+    var deleteFor by remember { mutableStateOf<FileEntity?>(null) }
+
     LaunchedEffect(initialCategory) {
         if (!initialCategory.isNullOrBlank()) {
             runCatching {
@@ -97,10 +124,6 @@ fun CategoriesScreen(
             }
         }
     }
-    val state by vm.ui.collectAsState()
-    var filter by remember { mutableStateOf("") }
-    var menuFor by remember { mutableStateOf<FileEntity?>(null) }
-    var deleteFor by remember { mutableStateOf<FileEntity?>(null) }
 
     // Delete confirmation — never automatic.
     deleteFor?.let { target ->
@@ -119,81 +142,156 @@ fun CategoriesScreen(
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            SectionHeader(stringResource(R.string.categories_title))
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // ---- Header ----
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state.selected != null) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .background(Ui.lavender, RoundedCornerShape(13.dp))
+                        .clickable { vm.clearSelection(); filter = "" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                state.selected?.let { stringResource(categoryLabel(it)) }
+                    ?: stringResource(R.string.categories_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        if (state.selected == null) {
+            // ---- Category tiles (modern) ----
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                modifier = Modifier.heightIn(max = 420.dp),
-                userScrollEnabled = false
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 items(state.counts) { cat ->
                     val category = runCatching { FileCategory.valueOf(cat.category) }
                         .getOrDefault(FileCategory.OTHER)
                     Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                         modifier = Modifier
-                            .padding(5.dp)
-                            .clickable { vm.select(category) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (state.selected == category)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
+                            .padding(6.dp)
+                            .fillMaxWidth()
+                            .clickable { vm.select(category) }
                     ) {
-                        Column(Modifier.padding(12.dp)) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            TintIconBox(catIcon(category), catColor(category), size = 44.dp)
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 stringResource(categoryLabel(category)),
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                             Text(
                                 "${cat.count} · ${Format.size(cat.totalSize)}",
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
-        }
-
-        state.selected?.let { selected ->
-            item {
-                SectionHeader(stringResource(categoryLabel(selected)))
-                // Search / filter within the category
+        } else {
+            // ---- Filter field ----
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     placeholder = { Text(stringResource(R.string.categories_search_hint)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = Ui.violet) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
             val filtered = if (filter.isBlank()) state.files
             else state.files.filter { it.name.contains(filter, ignoreCase = true) }
 
-            items(filtered, key = { it.id }) { file ->
-                ListItem(
-                    headlineContent = { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        Text("${Format.size(file.size)} · ${Format.date(file.dateModified)}", maxLines = 1)
-                    },
-                    trailingContent = {
-                        IconButton(onClick = { menuFor = file }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.explorer_actions))
+            if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.explorer_empty_folder),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            LazyColumn(Modifier.weight(1f)) {
+                items(filtered, key = { it.id }) { file ->
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clickable {
+                                if (file.mimeType.startsWith("image/")) onOpenImage(file.path)
+                                else openFile(context, file.uri, file.mimeType)
+                            }
+                    ) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TintIconBox(mimeIcon(file.mimeType), mimeColor(file.mimeType))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    file.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${Format.size(file.size)} · ${Format.date(file.dateModified)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { menuFor = file }) {
+                                Icon(Icons.Filled.MoreVert, stringResource(R.string.explorer_actions))
+                            }
                         }
-                    },
-                    modifier = Modifier.clickable {
-                        if (file.mimeType.startsWith("image/")) onOpenImage(file.path)
-                        else openFile(context, file.uri, file.mimeType)
                     }
-                )
-                HorizontalDivider()
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
     }
 
     // Per-file actions
